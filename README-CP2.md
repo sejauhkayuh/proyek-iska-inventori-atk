@@ -148,14 +148,3 @@ docker run --rm -v "$(pwd)":/work -w /work stoplight/spectral lint openapi.yaml
 Mengganti `realm-atk.json` setelah Keycloak pernah jalan: Keycloak hanya mengimpor realm yang belum ada. Jalankan `./vendor/bin/sail down keycloak` lalu
 `./vendor/bin/sail up -d --force-recreate keycloak` (akun dan perubahan lewat Admin Console ikut terhapus).
 
-## Checklist Checkpoint 2
-
-- [ ] Semua layanan (API, UI, Keycloak) berjalan di laptop demo
-- [ ] Login dan logout berfungsi; password tersimpan sebagai hash (di Keycloak)
-- [ ] Token dikirim UI ke API (`Authorization: Bearer`); tanpa token 401
-- [ ] Dua peran: karyawan dan petugas; menu dibatasi di UI dan API menjawab 403
-- [ ] UI layanan utama: ajukan permintaan (POS) dan buku transaksi dengan filter tanggal dan detail
-- [ ] Permintaan dari UI tercatat di buku transaksi lewat API
-- [ ] Minimal satu pesan galat tampil jelas di UI (409 stok tidak cukup, 403, token kedaluwarsa)
-- [ ] Tidak ada kredensial asli di kode; pengaturan di `.env`
-- [ ] Laporan singkat 1–2 halaman diunggah ke Google Classroom
