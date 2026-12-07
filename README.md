@@ -163,3 +163,8 @@ stok menampilkan peringatan menipis (stok tersisa 3, minimum 5). Isi notifikasi 
 
 Login lewat Keycloak (OAuth 2.0 + PKCE), otorisasi berbasis peran (karyawan dan petugas), UI web, dan buku transaksi.
 Cara menjalankan, akun uji, peta akses, dan skenario demo ada di [README-CP2.md](README-CP2.md).
+
+## Fase 1: manajemen gudang
+
+Enam peran, master data, siklus permintaan (diajukan, disetujui, diserahkan), dashboard, laporan persediaan, dan audit log.
+Cara menerapkan, peran, dan alur kerja ada di [README-FASE1.md](README-FASE1.md); daftar hak akses di [docs/peran-dan-akses.md](docs/peran-dan-akses.md).
