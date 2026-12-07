@@ -1,30 +1,92 @@
 openapi: 3.1.0
 info:
   title: Layanan Inventori ATK — PT Ina Nata Boga
-  version: 1.0.0
+  version: 1.2.0
   contact:
     name: Tim Proyek Inventori ATK
     email: inventori@inanataboga.test
-  description: |
-    Kontrak API untuk mengelola barang ATK, menyesuaikan stok, serta mengajukan
-    dan menyetujui permintaan ATK di gudang Purchasing PT Ina Nata Boga.
-    Dipakai oleh petugas gudang/Purchasing dan Modul Permintaan ATK.
-    Semua galat dikembalikan dalam format Problem Details (RFC 9457).
+  description: 'Kontrak API Layanan Inventori ATK — manajemen gudang Purchasing/ATK PT Ina Nata Boga.
+
+
+    Semua operasi membutuhkan access token (JWT) dari Keycloak. Role pengguna diterjemahkan Keycloak menjadi scope: karyawan
+    (atk:baca, atk:ajukan), petugas gudang (atk:baca, atk:kelola, atk:master, atk:laporan), kepala purchasing (atk:baca, atk:setujui,
+    atk:supplier, atk:laporan, atk:audit), admin purchasing (atk:baca, atk:master, atk:supplier, atk:laporan), auditor (atk:baca,
+    atk:laporan, atk:audit), dan super admin (atk:baca, atk:master, atk:supplier, atk:laporan, atk:audit).
+
+
+    Siklus permintaan: diajukan, disetujui, diserahkan (stok berkurang saat diserahkan), atau ditolak/dibatalkan. Semua galat
+    dikembalikan dalam format Problem Details (RFC 9457).
+
+    '
 servers:
-  - url: http://localhost/api
-    description: Lingkungan lokal (Laravel Sail)
+- url: http://localhost/api
+  description: Lingkungan lokal (Laravel Sail)
 tags:
-  - name: Barang
-    description: Data barang ATK dan stoknya
-  - name: Permintaan
-    description: Permintaan ATK dari bagian atau karyawan
+- name: Akun
+  description: Identitas pemilik access token
+- name: Barang
+  description: Data barang ATK dan stoknya
+- name: Permintaan
+  description: 'Permintaan ATK: ajukan, setujui, tolak, serahkan, batalkan'
+- name: Master
+  description: 'Data master: kategori, departemen, lokasi, supplier'
+- name: Laporan
+  description: Dashboard, laporan persediaan, dan buku transaksi
+- name: Audit
+  description: Jejak audit aktivitas
 paths:
+  /v1/saya:
+    get:
+      tags:
+      - Akun
+      operationId: profilSaya
+      summary: Menampilkan identitas pemilik access token
+      description: Cukup token yang sah, tanpa scope tertentu. Untuk token service account, jenis bernilai service-account
+        dan username bernilai null.
+      security:
+      - atkOAuth: []
+      responses:
+        '200':
+          description: Identitas menurut token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilSayaTunggal'
+        '401': &id001
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '429': &id002
+          $ref: '#/components/responses/TerlaluBanyak'
+  /v1/dashboard:
+    get:
+      tags:
+      - Laporan
+      operationId: dashboard
+      summary: Menampilkan ringkasan dashboard
+      description: Jumlah barang, barang menipis, permintaan menunggu, serta barang masuk dan keluar bulan berjalan.
+      responses:
+        '200':
+          description: Ringkasan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+        '401': &id004
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403': &id005
+          $ref: '#/components/responses/AksesDitolak'
+        '429': &id006
+          $ref: '#/components/responses/TerlaluBanyak'
+      security:
+      - atkOAuth:
+        - atk:laporan
   /v1/barang:
     get:
-      tags: [Barang]
+      tags:
+      - Barang
       operationId: daftarBarang
       summary: Menampilkan daftar barang ATK
-      description: Mengembalikan seluruh barang, diurutkan menurut kode.
+      description: Diurutkan menurut kode. Pemanggil biasa hanya melihat barang aktif; petugas gudang dan pengelola master
+        data dapat menambahkan semua=true.
       responses:
         '200':
           description: Daftar barang
@@ -32,13 +94,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DaftarBarang'
+        '401': *id001
+        '403': &id003
+          $ref: '#/components/responses/AksesDitolak'
+        '429': *id002
+      security:
+      - atkOAuth:
+        - atk:baca
+      parameters:
+      - $ref: '#/components/parameters/Cari'
+      - $ref: '#/components/parameters/KategoriQuery'
+      - $ref: '#/components/parameters/LokasiQuery'
+      - $ref: '#/components/parameters/SemuaBarang'
     post:
-      tags: [Barang]
+      tags:
+      - Barang
       operationId: tambahBarang
       summary: Menambah barang ATK baru
-      description: |
-        Stok awal barang baru adalah 0 bila field `stok` tidak dikirim.
+      description: 'Stok awal barang baru adalah 0 bila field `stok` tidak dikirim.
+
         Kode barang harus unik dan berformat tiga huruf, tanda hubung, tiga angka.
+
+        '
       requestBody:
         required: true
         content:
@@ -61,11 +138,18 @@ paths:
                 $ref: '#/components/schemas/BarangTunggal'
         '422':
           $ref: '#/components/responses/ValidasiGagal'
+        '401': *id001
+        '403': *id003
+        '429': *id002
+      security:
+      - atkOAuth:
+        - atk:kelola
   /v1/barang/{kode}:
     parameters:
-      - $ref: '#/components/parameters/Kode'
+    - $ref: '#/components/parameters/Kode'
     get:
-      tags: [Barang]
+      tags:
+      - Barang
       operationId: detailBarang
       summary: Menampilkan satu barang berdasarkan kode
       description: Mengembalikan 404 dalam format Problem Details bila kode tidak ada.
@@ -78,17 +162,57 @@ paths:
                 $ref: '#/components/schemas/BarangTunggal'
         '404':
           $ref: '#/components/responses/TidakDitemukan'
+        '401': *id001
+        '403': *id003
+        '429': *id002
+      security:
+      - atkOAuth:
+        - atk:baca
+    put:
+      tags:
+      - Barang
+      operationId: ubahBarang
+      summary: Mengubah data barang
+      description: Mengubah nama, satuan, stok minimum, kategori, lokasi, deskripsi, atau status aktif. Stok tidak dapat diubah
+        di sini.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UbahBarang'
+      responses:
+        '200':
+          description: Barang berhasil diubah
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BarangTunggal'
+        '404': &id007
+          $ref: '#/components/responses/TidakDitemukan'
+        '422': &id008
+          $ref: '#/components/responses/ValidasiGagal'
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:kelola
   /v1/barang/{kode}/penyesuaian-stok:
     parameters:
-      - $ref: '#/components/parameters/Kode'
+    - $ref: '#/components/parameters/Kode'
     post:
-      tags: [Barang]
+      tags:
+      - Barang
       operationId: sesuaikanStok
       summary: Menambah atau mengurangi stok satu barang
-      description: |
-        Nilai `perubahan` positif menambah stok (barang masuk), negatif mengurangi
+      description: 'Nilai `perubahan` positif menambah stok (barang masuk), negatif mengurangi
+
         stok (barang keluar). Stok tidak boleh menjadi negatif. Setiap penyesuaian
+
         tercatat pada riwayat stok.
+
+        '
       requestBody:
         required: true
         content:
@@ -119,15 +243,21 @@ paths:
                 stok_tersedia: 3
         '422':
           $ref: '#/components/responses/ValidasiGagal'
+        '401': *id001
+        '403': *id003
+        '429': *id002
+      security:
+      - atkOAuth:
+        - atk:kelola
   /v1/permintaan:
     post:
-      tags: [Permintaan]
+      tags:
+      - Permintaan
       operationId: ajukanPermintaan
       summary: Mengajukan permintaan ATK
-      description: |
-        Membuat permintaan baru berstatus `diajukan`. Satu permintaan memuat satu
-        jenis barang. Pengajuan tidak mengurangi stok; stok baru berkurang saat
-        permintaan disetujui. Mengembalikan 404 bila kode barang tidak ada.
+      description: Membuat permintaan berstatus diajukan; dapat memuat banyak barang (items). Pemohon diambil dari token pengguna
+        yang login. Pengajuan tidak mengurangi stok. Mengembalikan 404 bila kode barang tidak ada dan 422 bila barang nonaktif.
+        Bila kebijakan persetujuan otomatis aktif, permintaan langsung berstatus disetujui.
       requestBody:
         required: true
         content:
@@ -162,14 +292,50 @@ paths:
                 instance: /api/v1/permintaan
         '422':
           $ref: '#/components/responses/ValidasiGagal'
+        '401': *id001
+        '403': *id003
+        '429': *id002
+      security:
+      - atkOAuth:
+        - atk:ajukan
+    get:
+      tags:
+      - Permintaan
+      operationId: daftarPermintaan
+      summary: Menampilkan daftar permintaan ATK
+      description: Terbaru lebih dulu, maksimal 200. Petugas gudang, penyetuju, dan pengguna laporan melihat semua; karyawan
+        hanya permintaan miliknya.
+      parameters:
+      - $ref: '#/components/parameters/StatusPermintaan'
+      - $ref: '#/components/parameters/Dari'
+      - $ref: '#/components/parameters/Sampai'
+      - $ref: '#/components/parameters/KodeBarangQuery'
+      - $ref: '#/components/parameters/DepartemenQuery'
+      responses:
+        '200':
+          description: Daftar permintaan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DaftarPermintaan'
+        '422':
+          $ref: '#/components/responses/ValidasiGagal'
+        '401': *id001
+        '403': *id003
+        '429': *id002
+      security:
+      - atkOAuth:
+        - atk:baca
   /v1/permintaan/{nomor}:
     parameters:
-      - $ref: '#/components/parameters/Nomor'
+    - $ref: '#/components/parameters/Nomor'
     get:
-      tags: [Permintaan]
+      tags:
+      - Permintaan
       operationId: detailPermintaan
       summary: Menampilkan satu permintaan berdasarkan nomor
-      description: Mengembalikan 404 dalam format Problem Details bila nomor tidak ada.
+      description: Petugas dapat membuka permintaan mana pun; karyawan hanya permintaan miliknya (403 bila milik orang lain).
+        Mengembalikan 404 bila nomor tidak ada.
       responses:
         '200':
           description: Detail permintaan
@@ -179,61 +345,723 @@ paths:
                 $ref: '#/components/schemas/PermintaanTunggal'
         '404':
           $ref: '#/components/responses/TidakDitemukan'
+        '401': *id001
+        '403': *id003
+        '429': *id002
+      security:
+      - atkOAuth:
+        - atk:baca
   /v1/permintaan/{nomor}/persetujuan:
     parameters:
-      - $ref: '#/components/parameters/Nomor'
+    - $ref: '#/components/parameters/Nomor'
     post:
-      tags: [Permintaan]
+      tags:
+      - Permintaan
       operationId: setujuiPermintaan
       summary: Menyetujui permintaan ATK
-      description: |
-        Mengubah status permintaan dari `diajukan` menjadi `disetujui` dan
-        mengurangi stok barang sebesar jumlah yang diminta, dalam satu transaksi.
-        Ditolak dengan 409 bila stok tidak cukup atau permintaan sudah diproses;
-        pada kedua kasus itu stok dan status tidak berubah.
+      description: Hanya pejabat penyetuju (scope atk:setujui). Mengubah status dari diajukan menjadi disetujui. Stok belum
+        berkurang; stok berkurang saat petugas gudang menyerahkan barang.
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/PersetujuanPermintaan'
       responses:
         '200':
-          description: Permintaan disetujui dan stok dikurangi
+          description: Permintaan disetujui
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/PermintaanTunggal'
-        '404':
-          $ref: '#/components/responses/TidakDitemukan'
+        '404': *id007
         '409':
-          description: |
-            Permintaan tidak dapat disetujui: stok tidak cukup, atau permintaan
-            sudah pernah disetujui.
+          $ref: '#/components/responses/KonflikPermintaan'
+        '422': *id008
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:setujui
+  /v1/permintaan/{nomor}/penolakan:
+    parameters:
+    - $ref: '#/components/parameters/Nomor'
+    post:
+      tags:
+      - Permintaan
+      operationId: tolakPermintaan
+      summary: Menolak permintaan ATK
+      description: Hanya pejabat penyetuju. Alasan wajib diisi dan ditampilkan kepada pemohon.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PenolakanPermintaan'
+      responses:
+        '200':
+          description: Permintaan ditolak
           content:
-            application/problem+json:
+            application/json:
               schema:
-                $ref: '#/components/schemas/Problem'
-              examples:
-                stokTidakCukup:
-                  summary: Stok tidak cukup
-                  value:
-                    type: https://inventori-atk.test/problem/stok-tidak-cukup
-                    title: Stok tidak cukup
-                    status: 409
-                    detail: Stok ATK-001 tinggal 3, tidak bisa dikurangi 5.
-                    instance: /api/v1/permintaan/PRM-0001/persetujuan
-                    stok_tersedia: 3
-                sudahDiproses:
-                  summary: Permintaan sudah diproses
-                  value:
-                    type: https://inventori-atk.test/problem/permintaan-sudah-diproses
-                    title: Permintaan sudah diproses
-                    status: 409
-                    detail: Permintaan PRM-0001 sudah berstatus disetujui.
-                    instance: /api/v1/permintaan/PRM-0001/persetujuan
+                $ref: '#/components/schemas/PermintaanTunggal'
+        '404': *id007
+        '409':
+          $ref: '#/components/responses/KonflikPermintaan'
+        '422': *id008
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:setujui
+  /v1/permintaan/{nomor}/penyerahan:
+    parameters:
+    - $ref: '#/components/parameters/Nomor'
+    post:
+      tags:
+      - Permintaan
+      operationId: serahkanPermintaan
+      summary: Menyerahkan barang
+      description: Hanya petugas gudang. Permintaan harus berstatus disetujui dan stok semua barang harus cukup (semua atau
+        tidak sama sekali). Stok berkurang, buku transaksi dicatat atas nama petugas, dan event diterbitkan dalam satu transaksi.
+      responses:
+        '200':
+          description: Barang diserahkan dan stok dikurangi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermintaanTunggal'
+        '404': *id007
+        '409':
+          $ref: '#/components/responses/KonflikPermintaan'
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:kelola
+  /v1/permintaan/{nomor}/pembatalan:
+    parameters:
+    - $ref: '#/components/parameters/Nomor'
+    post:
+      tags:
+      - Permintaan
+      operationId: batalkanPermintaan
+      summary: Membatalkan permintaan sendiri
+      description: Hanya pemohon, dan hanya selama permintaan masih berstatus diajukan.
+      responses:
+        '200':
+          description: Permintaan dibatalkan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermintaanTunggal'
+        '404': *id007
+        '409':
+          $ref: '#/components/responses/KonflikPermintaan'
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:ajukan
+  /v1/kategori:
+    get:
+      tags:
+      - Master
+      operationId: daftarKategori
+      summary: Menampilkan daftar kategori
+      description: Daftar kategori.
+      responses:
+        '200':
+          description: Daftar kategori
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DaftarKategori'
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:baca
+    post:
+      tags:
+      - Master
+      operationId: tambahKategori
+      summary: Menambah kategori
+      description: Membuat data kategori baru.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KategoriInput'
+      responses:
+        '201':
+          description: Kategori dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KategoriTunggal'
+          headers:
+            Location:
+              description: Alamat kategori yang baru dibuat
+              schema:
+                type: string
+                format: uri
+        '422': *id008
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:master
+  /v1/kategori/{id}:
+    parameters:
+    - $ref: '#/components/parameters/IdMaster'
+    put:
+      tags:
+      - Master
+      operationId: ubahKategori
+      summary: Mengubah kategori
+      description: Mengubah sebagian atau seluruh field kategori.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KategoriInput'
+      responses:
+        '200':
+          description: Kategori diubah
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KategoriTunggal'
+        '404': *id007
+        '422': *id008
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:master
+    delete:
+      tags:
+      - Master
+      operationId: hapusKategori
+      summary: Menghapus kategori
+      description: Menghapus kategori. Ditolak dengan 409 bila masih dipakai data lain.
+      responses:
+        '204':
+          description: Kategori dihapus
+        '404': *id007
+        '409':
+          $ref: '#/components/responses/DataMasihDipakai'
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:master
+  /v1/departemen:
+    get:
+      tags:
+      - Master
+      operationId: daftarDepartemen
+      summary: Menampilkan daftar departemen
+      description: Daftar departemen.
+      responses:
+        '200':
+          description: Daftar departemen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DaftarDepartemen'
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:baca
+    post:
+      tags:
+      - Master
+      operationId: tambahDepartemen
+      summary: Menambah departemen
+      description: Membuat data departemen baru.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepartemenInput'
+      responses:
+        '201':
+          description: Departemen dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartemenTunggal'
+          headers:
+            Location:
+              description: Alamat departemen yang baru dibuat
+              schema:
+                type: string
+                format: uri
+        '422': *id008
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:master
+  /v1/departemen/{id}:
+    parameters:
+    - $ref: '#/components/parameters/IdMaster'
+    put:
+      tags:
+      - Master
+      operationId: ubahDepartemen
+      summary: Mengubah departemen
+      description: Mengubah sebagian atau seluruh field departemen.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepartemenInput'
+      responses:
+        '200':
+          description: Departemen diubah
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartemenTunggal'
+        '404': *id007
+        '422': *id008
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:master
+    delete:
+      tags:
+      - Master
+      operationId: hapusDepartemen
+      summary: Menghapus departemen
+      description: Menghapus departemen. Ditolak dengan 409 bila masih dipakai data lain.
+      responses:
+        '204':
+          description: Departemen dihapus
+        '404': *id007
+        '409':
+          $ref: '#/components/responses/DataMasihDipakai'
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:master
+  /v1/lokasi:
+    get:
+      tags:
+      - Master
+      operationId: daftarLokasi
+      summary: Menampilkan daftar lokasi
+      description: Daftar lokasi.
+      responses:
+        '200':
+          description: Daftar lokasi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DaftarLokasi'
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:baca
+    post:
+      tags:
+      - Master
+      operationId: tambahLokasi
+      summary: Menambah lokasi
+      description: Membuat data lokasi baru.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LokasiInput'
+      responses:
+        '201':
+          description: Lokasi dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LokasiTunggal'
+          headers:
+            Location:
+              description: Alamat lokasi yang baru dibuat
+              schema:
+                type: string
+                format: uri
+        '422': *id008
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:master
+  /v1/lokasi/{id}:
+    parameters:
+    - $ref: '#/components/parameters/IdMaster'
+    put:
+      tags:
+      - Master
+      operationId: ubahLokasi
+      summary: Mengubah lokasi
+      description: Mengubah sebagian atau seluruh field lokasi.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LokasiInput'
+      responses:
+        '200':
+          description: Lokasi diubah
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LokasiTunggal'
+        '404': *id007
+        '422': *id008
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:master
+    delete:
+      tags:
+      - Master
+      operationId: hapusLokasi
+      summary: Menghapus lokasi
+      description: Menghapus lokasi. Ditolak dengan 409 bila masih dipakai data lain.
+      responses:
+        '204':
+          description: Lokasi dihapus
+        '404': *id007
+        '409':
+          $ref: '#/components/responses/DataMasihDipakai'
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:master
+  /v1/supplier:
+    get:
+      tags:
+      - Master
+      operationId: daftarSupplier
+      summary: Menampilkan daftar supplier
+      description: Daftar supplier.
+      parameters:
+      - $ref: '#/components/parameters/AktifQuery'
+      responses:
+        '200':
+          description: Daftar supplier
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DaftarSupplier'
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:supplier
+    post:
+      tags:
+      - Master
+      operationId: tambahSupplier
+      summary: Menambah supplier
+      description: Membuat data supplier baru.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupplierInput'
+      responses:
+        '201':
+          description: Supplier dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierTunggal'
+          headers:
+            Location:
+              description: Alamat supplier yang baru dibuat
+              schema:
+                type: string
+                format: uri
+        '422': *id008
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:supplier
+  /v1/supplier/{id}:
+    parameters:
+    - $ref: '#/components/parameters/IdMaster'
+    put:
+      tags:
+      - Master
+      operationId: ubahSupplier
+      summary: Mengubah supplier
+      description: Mengubah sebagian atau seluruh field supplier.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupplierInput'
+      responses:
+        '200':
+          description: Supplier diubah
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierTunggal'
+        '404': *id007
+        '422': *id008
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:supplier
+    delete:
+      tags:
+      - Master
+      operationId: hapusSupplier
+      summary: Menghapus supplier
+      description: Menghapus supplier. Ditolak dengan 409 bila masih dipakai data lain.
+      responses:
+        '204':
+          description: Supplier dihapus
+        '404': *id007
+        '409':
+          $ref: '#/components/responses/DataMasihDipakai'
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:supplier
+  /v1/riwayat-stok:
+    get:
+      tags:
+      - Laporan
+      operationId: bukuTransaksi
+      summary: Menampilkan buku transaksi stok
+      description: Buku transaksi stok. Khusus pengguna laporan (petugas gudang, purchasing, penyetuju, auditor, super admin).
+        Maksimal 200 baris, terbaru lebih dulu.
+      parameters:
+      - $ref: '#/components/parameters/Dari'
+      - $ref: '#/components/parameters/Sampai'
+      - $ref: '#/components/parameters/KodeBarangQuery'
+      - $ref: '#/components/parameters/AlasanQuery'
+      responses:
+        '200':
+          description: Daftar perubahan stok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DaftarRiwayatStok'
         '422':
           $ref: '#/components/responses/ValidasiGagal'
+        '401': *id001
+        '403': *id003
+        '429': *id002
+      security:
+      - atkOAuth:
+        - atk:laporan
+  /v1/laporan/stok:
+    get:
+      tags:
+      - Laporan
+      operationId: laporanStok
+      summary: Laporan stok saat ini
+      description: Stok seluruh barang aktif beserta status (aman, menipis, habis).
+      parameters:
+      - $ref: '#/components/parameters/KategoriQuery'
+      - $ref: '#/components/parameters/LokasiQuery'
+      - $ref: '#/components/parameters/StokMenipis'
+      - &id009
+        $ref: '#/components/parameters/FormatLaporan'
+      responses:
+        '200':
+          description: Laporan stok saat ini
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LaporanStok'
+            text/csv:
+              schema:
+                type: string
+        '422': *id008
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:laporan
+  /v1/laporan/kartu-stok:
+    get:
+      tags:
+      - Laporan
+      operationId: laporanKartuStok
+      summary: Kartu stok satu barang
+      description: Saldo awal, setiap mutasi dengan saldo berjalan, dan saldo akhir pada rentang tanggal. kode_barang wajib.
+      parameters:
+      - name: kode_barang
+        in: query
+        required: true
+        description: Kode barang
+        schema:
+          type: string
+          pattern: ^[A-Z]{3}-[0-9]{3}$
+          example: ATK-001
+      - $ref: '#/components/parameters/Dari'
+      - $ref: '#/components/parameters/Sampai'
+      - *id009
+      responses:
+        '200':
+          description: Kartu stok satu barang
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LaporanKartuStok'
+            text/csv:
+              schema:
+                type: string
+        '422': *id008
+        '404': *id007
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:laporan
+  /v1/laporan/mutasi:
+    get:
+      tags:
+      - Laporan
+      operationId: laporanMutasi
+      summary: Laporan mutasi stok
+      description: Stok awal, masuk, keluar, dan stok akhir tiap barang pada rentang tanggal.
+      parameters:
+      - $ref: '#/components/parameters/Dari'
+      - $ref: '#/components/parameters/Sampai'
+      - *id009
+      responses:
+        '200':
+          description: Laporan mutasi stok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LaporanMutasi'
+            text/csv:
+              schema:
+                type: string
+        '422': *id008
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:laporan
+  /v1/laporan/pemakaian-departemen:
+    get:
+      tags:
+      - Laporan
+      operationId: laporanPemakaianDepartemen
+      summary: Pemakaian barang per departemen
+      description: Total barang yang sudah diserahkan per departemen dan barang pada rentang tanggal penyerahan.
+      parameters:
+      - $ref: '#/components/parameters/Dari'
+      - $ref: '#/components/parameters/Sampai'
+      - *id009
+      responses:
+        '200':
+          description: Pemakaian barang per departemen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LaporanPemakaian'
+            text/csv:
+              schema:
+                type: string
+        '422': *id008
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:laporan
+  /v1/audit-log:
+    get:
+      tags:
+      - Audit
+      operationId: auditLog
+      summary: Menampilkan audit log
+      description: Maksimal 200 baris, terbaru lebih dulu. Dapat difilter menurut tanggal, aksi (awalan), entitas, dan pelaku.
+      parameters:
+      - $ref: '#/components/parameters/Dari'
+      - $ref: '#/components/parameters/Sampai'
+      - name: aksi
+        in: query
+        required: false
+        description: Awalan aksi, mis. permintaan atau barang.dibuat
+        schema:
+          type: string
+      - name: entitas
+        in: query
+        required: false
+        description: Jenis entitas
+        schema:
+          type: string
+      - name: pelaku
+        in: query
+        required: false
+        description: Sebagian nama pelaku
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Daftar aktivitas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLog'
+        '422': *id008
+        '401': *id004
+        '403': *id005
+        '429': *id006
+      security:
+      - atkOAuth:
+        - atk:audit
 components:
   parameters:
     Kode:
@@ -243,7 +1071,7 @@ components:
       description: Kode barang, tiga huruf, tanda hubung, tiga angka
       schema:
         type: string
-        pattern: '^[A-Z]{3}-[0-9]{3}$'
+        pattern: ^[A-Z]{3}-[0-9]{3}$
         example: ATK-001
     Nomor:
       name: nomor
@@ -252,8 +1080,130 @@ components:
       description: Nomor permintaan ATK
       schema:
         type: string
-        pattern: '^PRM-[0-9]{4,}$'
+        pattern: ^PRM-[0-9]{4,}$
         example: PRM-0001
+    Dari:
+      name: dari
+      in: query
+      required: false
+      description: Tanggal awal (YYYY-MM-DD)
+      schema:
+        type: string
+        format: date
+        example: '2026-12-01'
+    Sampai:
+      name: sampai
+      in: query
+      required: false
+      description: Tanggal akhir (YYYY-MM-DD)
+      schema:
+        type: string
+        format: date
+        example: '2026-12-31'
+    StatusPermintaan:
+      name: status
+      in: query
+      required: false
+      description: Status permintaan
+      schema:
+        type: string
+        enum:
+        - diajukan
+        - disetujui
+        - diserahkan
+        - ditolak
+        - dibatalkan
+    KodeBarangQuery:
+      name: kode_barang
+      in: query
+      required: false
+      description: Kode barang
+      schema:
+        type: string
+        pattern: ^[A-Z]{3}-[0-9]{3}$
+        example: ATK-001
+    AlasanQuery:
+      name: alasan
+      in: query
+      required: false
+      description: Alasan perubahan stok
+      schema:
+        type: string
+        enum:
+        - barang_masuk
+        - barang_keluar
+        - koreksi
+    DepartemenQuery:
+      name: departemen_id
+      in: query
+      required: false
+      description: Id departemen
+      schema:
+        type: integer
+        example: 1
+    KategoriQuery:
+      name: kategori_id
+      in: query
+      required: false
+      description: Id kategori
+      schema:
+        type: integer
+        example: 1
+    LokasiQuery:
+      name: lokasi_id
+      in: query
+      required: false
+      description: Id lokasi
+      schema:
+        type: integer
+        example: 1
+    Cari:
+      name: q
+      in: query
+      required: false
+      description: Kata kunci pada kode atau nama barang
+      schema:
+        type: string
+        example: kertas
+    SemuaBarang:
+      name: semua
+      in: query
+      required: false
+      description: Sertakan barang nonaktif (hanya petugas gudang dan pengelola master data)
+      schema:
+        type: boolean
+    FormatLaporan:
+      name: format
+      in: query
+      required: false
+      description: Isi csv untuk mengunduh sebagai berkas CSV (UTF-8)
+      schema:
+        type: string
+        enum:
+        - json
+        - csv
+    IdMaster:
+      name: id
+      in: path
+      required: true
+      description: Id data master
+      schema:
+        type: integer
+        example: 1
+    AktifQuery:
+      name: aktif
+      in: query
+      required: false
+      description: Filter status aktif
+      schema:
+        type: boolean
+    StokMenipis:
+      name: hanya_menipis
+      in: query
+      required: false
+      description: Hanya barang yang stoknya menipis atau habis
+      schema:
+        type: boolean
   responses:
     TidakDitemukan:
       description: Sumber daya tidak ditemukan
@@ -281,11 +1231,117 @@ components:
             instance: /api/v1/barang
             errors:
               nama:
-                - Field nama wajib diisi.
+              - Field nama wajib diisi.
+    TidakTerautentikasi:
+      description: Token tidak ada, tidak valid, atau kedaluwarsa
+      headers:
+        WWW-Authenticate:
+          description: Tantangan Bearer (RFC 6750)
+          schema:
+            type: string
+            example: Bearer realm="atk-api"
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://inventori-atk.test/problem/token-tidak-ada
+            title: Token tidak ada
+            status: 401
+            detail: 'Sertakan header Authorization: Bearer <access token>.'
+            instance: /api/v1/barang
+    AksesDitolak:
+      description: Scope tidak cukup untuk operasi ini, atau data bukan milik pemanggil
+      headers:
+        WWW-Authenticate:
+          description: Berisi insufficient_scope bila scope kurang
+          schema:
+            type: string
+            example: Bearer error="insufficient_scope", scope="atk:kelola"
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://inventori-atk.test/problem/scope-tidak-cukup
+            title: Izin tidak cukup
+            status: 403
+            detail: Operasi ini membutuhkan scope atk:kelola.
+            instance: /api/v1/permintaan/PRM-0001/persetujuan
+    TerlaluBanyak:
+      description: Batas permintaan per menit terlampaui
+      headers:
+        Retry-After:
+          description: Detik yang harus ditunggu
+          schema:
+            type: integer
+            example: 30
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://inventori-atk.test/problem/terlalu-banyak-permintaan
+            title: Terlalu banyak permintaan
+            status: 429
+            detail: Batas 120 permintaan per menit terlampaui. Coba lagi dalam 30 detik.
+            instance: /api/v1/barang
+    KonflikPermintaan:
+      description: Status permintaan tidak mengizinkan operasi ini, atau stok tidak cukup untuk penyerahan
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            sudahDiproses:
+              summary: Permintaan sudah diproses
+              value:
+                type: https://inventori-atk.test/problem/permintaan-sudah-diproses
+                title: Permintaan sudah diproses
+                status: 409
+                detail: Permintaan PRM-0001 sudah berstatus disetujui.
+                instance: /api/v1/permintaan/PRM-0001/persetujuan
+            belumDisetujui:
+              summary: Belum disetujui
+              value:
+                type: https://inventori-atk.test/problem/permintaan-belum-disetujui
+                title: Permintaan belum disetujui
+                status: 409
+                detail: Permintaan PRM-0001 belum disetujui, barang belum dapat diserahkan.
+                instance: /api/v1/permintaan/PRM-0001/penyerahan
+            stokTidakCukup:
+              summary: Stok tidak cukup
+              value:
+                type: https://inventori-atk.test/problem/stok-tidak-cukup
+                title: Stok tidak cukup
+                status: 409
+                detail: 'Stok tidak cukup untuk: ATK-002 (tersedia 1, diminta 5).'
+                instance: /api/v1/permintaan/PRM-0001/penyerahan
+                stok_tersedia: 1
+    DataMasihDipakai:
+      description: Data masih dipakai data lain sehingga tidak dapat dihapus
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://inventori-atk.test/problem/data-masih-dipakai
+            title: Data masih dipakai
+            status: 409
+            detail: Data kategori ini masih dipakai pada barang sehingga tidak dapat dihapus.
+            instance: /api/v1/kategori/1
   schemas:
     Barang:
       type: object
-      required: [kode, nama, satuan, stok, stok_minimum, diperbarui_pada]
+      required:
+      - kode
+      - nama
+      - satuan
+      - stok
+      - stok_minimum
+      - status_stok
+      - aktif
+      - diperbarui_pada
       properties:
         kode:
           type: string
@@ -295,7 +1351,17 @@ components:
           example: Kertas A4 80 gram
         satuan:
           type: string
-          enum: [pcs, rim, box]
+          enum: &id010
+          - pcs
+          - rim
+          - box
+          - pak
+          - lusin
+          - botol
+          - set
+          - buah
+          - roll
+          - unit
           example: rim
         stok:
           type: integer
@@ -304,20 +1370,56 @@ components:
         stok_minimum:
           type: integer
           minimum: 0
-          description: Batas stok menipis; stok kurang dari atau sama dengan angka ini perlu diperhatikan
           example: 5
+        status_stok:
+          type: string
+          enum:
+          - aman
+          - menipis
+          - habis
+          description: habis bila stok 0, menipis bila stok sama dengan atau di bawah minimum
+          example: aman
+        aktif:
+          type: boolean
+          example: true
+        deskripsi:
+          type:
+          - string
+          - 'null'
+        kategori:
+          type:
+          - object
+          - 'null'
+          properties:
+            id:
+              type: integer
+            nama:
+              type: string
+        lokasi:
+          type:
+          - object
+          - 'null'
+          properties:
+            id:
+              type: integer
+            kode:
+              type: string
+            nama:
+              type: string
         diperbarui_pada:
           type: string
           format: date-time
     BarangTunggal:
       type: object
-      required: [data]
+      required:
+      - data
       properties:
         data:
           $ref: '#/components/schemas/Barang'
     DaftarBarang:
       type: object
-      required: [data]
+      required:
+      - data
       properties:
         data:
           type: array
@@ -325,11 +1427,15 @@ components:
             $ref: '#/components/schemas/Barang'
     TambahBarang:
       type: object
-      required: [kode, nama, satuan, stok_minimum]
+      required:
+      - kode
+      - nama
+      - satuan
+      - stok_minimum
       properties:
         kode:
           type: string
-          pattern: '^[A-Z]{3}-[0-9]{3}$'
+          pattern: ^[A-Z]{3}-[0-9]{3}$
           example: ATK-010
         nama:
           type: string
@@ -337,7 +1443,7 @@ components:
           example: Spidol Whiteboard Hitam
         satuan:
           type: string
-          enum: [pcs, rim, box]
+          enum: *id010
           example: pcs
         stok_minimum:
           type: integer
@@ -347,11 +1453,26 @@ components:
           type: integer
           minimum: 0
           default: 0
-          description: Stok awal; bernilai 0 bila tidak dikirim
+          description: Stok awal; bila lebih dari 0 dicatat sebagai barang masuk di buku transaksi
           example: 0
+        kategori_id:
+          type:
+          - integer
+          - 'null'
+        lokasi_id:
+          type:
+          - integer
+          - 'null'
+        deskripsi:
+          type:
+          - string
+          - 'null'
+          maxLength: 255
     PenyesuaianStok:
       type: object
-      required: [perubahan, alasan]
+      required:
+      - perubahan
+      - alasan
       properties:
         perubahan:
           type: integer
@@ -360,77 +1481,161 @@ components:
           example: -2
         alasan:
           type: string
-          enum: [barang_masuk, barang_keluar, koreksi]
+          enum:
+          - barang_masuk
+          - barang_keluar
+          - koreksi
           example: barang_keluar
     Permintaan:
       type: object
-      required: [nomor, kode_barang, jumlah, pemohon, bagian, status, diperbarui_pada]
+      required:
+      - nomor
+      - kode_barang
+      - jumlah
+      - pemohon
+      - bagian
+      - status
+      - dibuat_pada
+      - diperbarui_pada
       properties:
         nomor:
           type: string
           example: PRM-0001
         kode_barang:
           type: string
+          description: Barang pertama (dipertahankan untuk klien lama); daftar lengkap ada di items
           example: ATK-001
         jumlah:
           type: integer
           minimum: 1
-          example: 2
+          description: Jumlah barang pertama (dipertahankan untuk klien lama)
+          example: 3
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemPermintaanTampil'
         pemohon:
           type: string
           example: Budi Santoso
         bagian:
           type: string
           example: Finance
+        departemen:
+          type:
+          - object
+          - 'null'
+          properties:
+            id:
+              type: integer
+            kode:
+              type: string
+            nama:
+              type: string
+        catatan:
+          type:
+          - string
+          - 'null'
         status:
           type: string
-          enum: [diajukan, disetujui]
+          enum:
+          - diajukan
+          - disetujui
+          - diserahkan
+          - ditolak
+          - dibatalkan
           example: diajukan
         disetujui_oleh:
-          type: [string, 'null']
-          description: Nama petugas yang menyetujui; null selama belum disetujui
-          example: null
+          type:
+          - string
+          - 'null'
+        disetujui_pada:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ditolak_oleh:
+          type:
+          - string
+          - 'null'
+        alasan_penolakan:
+          type:
+          - string
+          - 'null'
+        diserahkan_oleh:
+          type:
+          - string
+          - 'null'
+        diserahkan_pada:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        dibuat_pada:
+          type: string
+          format: date-time
         diperbarui_pada:
           type: string
           format: date-time
     PermintaanTunggal:
       type: object
-      required: [data]
+      required:
+      - data
       properties:
         data:
           $ref: '#/components/schemas/Permintaan'
     AjukanPermintaan:
       type: object
-      required: [pemohon, bagian, kode_barang, jumlah]
+      description: Kirim "items" (banyak barang), atau field lama kode_barang dan jumlah (satu barang). Isi departemen_id
+        atau bagian.
       properties:
-        pemohon:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            $ref: '#/components/schemas/ItemPermintaan'
+        kode_barang:
           type: string
-          maxLength: 120
-          example: Budi Santoso
+          pattern: ^[A-Z]{3}-[0-9]{3}$
+        jumlah:
+          type: integer
+          minimum: 1
+        departemen_id:
+          type:
+          - integer
+          - 'null'
+          example: 1
         bagian:
           type: string
           maxLength: 80
           example: Finance
-        kode_barang:
-          type: string
-          pattern: '^[A-Z]{3}-[0-9]{3}$'
-          example: ATK-001
-        jumlah:
-          type: integer
-          minimum: 1
-          example: 2
-    PersetujuanPermintaan:
-      type: object
-      required: [disetujui_oleh]
-      properties:
-        disetujui_oleh:
+        catatan:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+        pemohon:
           type: string
           maxLength: 120
-          example: Petugas Gudang
+          description: Diabaikan bila token milik pengguna yang login (pemohon diambil dari token); wajib untuk service account
+    PersetujuanPermintaan:
+      type: object
+      properties:
+        catatan:
+          type:
+          - string
+          - 'null'
+          maxLength: 255
+          example: Disetujui
     Problem:
       type: object
       description: Problem Details (RFC 9457)
-      required: [type, title, status, detail, instance]
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
       properties:
         type:
           type: string
@@ -448,14 +1653,697 @@ components:
           description: Hanya ada pada galat stok-tidak-cukup
     ProblemValidasi:
       allOf:
-        - $ref: '#/components/schemas/Problem'
-        - type: object
-          required: [errors]
+      - $ref: '#/components/schemas/Problem'
+      - type: object
+        required:
+        - errors
+        properties:
+          errors:
+            type: object
+            description: Pesan galat per field
+            additionalProperties:
+              type: array
+              items:
+                type: string
+    DaftarPermintaan:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permintaan'
+    ProfilSaya:
+      type: object
+      required:
+      - jenis
+      - username
+      - nama
+      - peran
+      - scope
+      - klien
+      properties:
+        jenis:
+          type: string
+          enum:
+          - pengguna
+          - service-account
+        username:
+          type:
+          - string
+          - 'null'
+          example: budi
+        nama:
+          type:
+          - string
+          - 'null'
+          example: Budi Santoso
+        peran:
+          type: array
+          items:
+            type: string
+            enum:
+            - super_admin
+            - admin_purchasing
+            - kepala_purchasing
+            - petugas_gudang
+            - karyawan
+            - auditor
+            - petugas
+        scope:
+          type: array
+          items:
+            type: string
+          example:
+          - openid
+          - atk:baca
+          - atk:ajukan
+        klien:
+          type:
+          - string
+          - 'null'
+          example: atk-web
+    ProfilSayaTunggal:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          $ref: '#/components/schemas/ProfilSaya'
+    RiwayatStok:
+      type: object
+      required:
+      - kode_barang
+      - nama_barang
+      - perubahan
+      - alasan
+      - stok_sesudah
+      - oleh
+      - klien
+      - permintaan_nomor
+      - waktu
+      properties:
+        kode_barang:
+          type: string
+        nama_barang:
+          type: string
+        perubahan:
+          type: integer
+          example: -3
+        alasan:
+          type: string
+          enum:
+          - barang_masuk
+          - barang_keluar
+          - koreksi
+        stok_sesudah:
+          type: integer
+          minimum: 0
+        oleh:
+          type: string
+          example: gudang
+        klien:
+          type:
+          - string
+          - 'null'
+        permintaan_nomor:
+          type:
+          - string
+          - 'null'
+        waktu:
+          type: string
+          format: date-time
+    DaftarRiwayatStok:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiwayatStok'
+    UbahBarang:
+      type: object
+      description: Semua field bersifat opsional. Stok tidak dapat diubah di sini; stok hanya berubah lewat transaksi.
+      properties:
+        nama:
+          type: string
+          maxLength: 120
+        satuan:
+          type: string
+          enum: *id010
+        stok_minimum:
+          type: integer
+          minimum: 0
+        kategori_id:
+          type:
+          - integer
+          - 'null'
+        lokasi_id:
+          type:
+          - integer
+          - 'null'
+        deskripsi:
+          type:
+          - string
+          - 'null'
+          maxLength: 255
+        aktif:
+          type: boolean
+    ItemPermintaan:
+      type: object
+      required:
+      - kode_barang
+      - jumlah
+      properties:
+        kode_barang:
+          type: string
+          pattern: ^[A-Z]{3}-[0-9]{3}$
+          example: ATK-001
+        jumlah:
+          type: integer
+          minimum: 1
+          example: 3
+    ItemPermintaanTampil:
+      type: object
+      required:
+      - kode_barang
+      - jumlah
+      properties:
+        kode_barang:
+          type: string
+          example: ATK-001
+        nama_barang:
+          type:
+          - string
+          - 'null'
+          example: Kertas A4 80 gram
+        satuan:
+          type:
+          - string
+          - 'null'
+          example: rim
+        jumlah:
+          type: integer
+          minimum: 1
+          example: 3
+    PenolakanPermintaan:
+      type: object
+      required:
+      - alasan
+      properties:
+        alasan:
+          type: string
+          maxLength: 255
+          example: Anggaran bulan ini habis
+    Kategori:
+      type: object
+      required:
+      - id
+      - nama
+      properties:
+        id:
+          type: integer
+          example: 1
+        nama:
+          type: string
+          example: Alat Tulis
+        keterangan:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    KategoriInput:
+      type: object
+      required:
+      - nama
+      properties:
+        nama:
+          type: string
+          maxLength: 80
+        keterangan:
+          type:
+          - string
+          - 'null'
+          maxLength: 255
+    Departemen:
+      type: object
+      required:
+      - id
+      - kode
+      - nama
+      properties:
+        id:
+          type: integer
+          example: 1
+        kode:
+          type: string
+          example: FIN
+        nama:
+          type: string
+          example: Finance
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    DepartemenInput:
+      type: object
+      required:
+      - kode
+      - nama
+      properties:
+        kode:
+          type: string
+          pattern: ^[A-Z0-9-]+$
+          maxLength: 10
+        nama:
+          type: string
+          maxLength: 80
+    Lokasi:
+      type: object
+      required:
+      - id
+      - kode
+      - nama
+      properties:
+        id:
+          type: integer
+          example: 1
+        kode:
+          type: string
+          example: GDG-A
+        nama:
+          type: string
+          example: Gudang ATK - Rak A
+        keterangan:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LokasiInput:
+      type: object
+      required:
+      - kode
+      - nama
+      properties:
+        kode:
+          type: string
+          pattern: ^[A-Z0-9-]+$
+          maxLength: 20
+        nama:
+          type: string
+          maxLength: 80
+        keterangan:
+          type:
+          - string
+          - 'null'
+          maxLength: 255
+    Supplier:
+      type: object
+      required:
+      - id
+      - kode
+      - nama
+      - aktif
+      properties:
+        id:
+          type: integer
+          example: 1
+        kode:
+          type: string
+          example: SUP-001
+        nama:
+          type: string
+          example: PT Kertas Nusantara
+        kontak:
+          type:
+          - string
+          - 'null'
+        telepon:
+          type:
+          - string
+          - 'null'
+        email:
+          type:
+          - string
+          - 'null'
+        alamat:
+          type:
+          - string
+          - 'null'
+        aktif:
+          type: boolean
+          example: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SupplierInput:
+      type: object
+      required:
+      - kode
+      - nama
+      properties:
+        kode:
+          type: string
+          pattern: ^[A-Z0-9-]+$
+          maxLength: 20
+        nama:
+          type: string
+          maxLength: 120
+        kontak:
+          type:
+          - string
+          - 'null'
+          maxLength: 80
+        telepon:
+          type:
+          - string
+          - 'null'
+          maxLength: 30
+        email:
+          type:
+          - string
+          - 'null'
+          format: email
+          maxLength: 120
+        alamat:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+        aktif:
+          type: boolean
+    KategoriTunggal:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          $ref: '#/components/schemas/Kategori'
+    DaftarKategori:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Kategori'
+    DepartemenTunggal:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          $ref: '#/components/schemas/Departemen'
+    DaftarDepartemen:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Departemen'
+    LokasiTunggal:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          $ref: '#/components/schemas/Lokasi'
+    DaftarLokasi:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Lokasi'
+    SupplierTunggal:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          $ref: '#/components/schemas/Supplier'
+    DaftarSupplier:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Supplier'
+    Dashboard:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: object
+          required:
+          - ringkasan
+          - barang_menipis
+          - permintaan_terbaru
           properties:
-            errors:
+            ringkasan:
               type: object
-              description: Pesan galat per field
-              additionalProperties:
-                type: array
-                items:
-                  type: string
+              properties:
+                jumlah_barang:
+                  type: integer
+                barang_menipis:
+                  type: integer
+                permintaan_diajukan:
+                  type: integer
+                permintaan_siap_diserahkan:
+                  type: integer
+                permintaan_diserahkan_bulan_ini:
+                  type: integer
+                barang_masuk_bulan_ini:
+                  type: integer
+                barang_keluar_bulan_ini:
+                  type: integer
+            barang_menipis:
+              type: array
+              items:
+                type: object
+                properties:
+                  kode:
+                    type: string
+                  nama:
+                    type: string
+                  satuan:
+                    type: string
+                  stok:
+                    type: integer
+                  stok_minimum:
+                    type: integer
+                  lokasi:
+                    type:
+                    - string
+                    - 'null'
+            permintaan_terbaru:
+              type: array
+              items:
+                type: object
+                properties:
+                  nomor:
+                    type: string
+                  pemohon:
+                    type: string
+                  bagian:
+                    type: string
+                  status:
+                    type: string
+                  dibuat_pada:
+                    type: string
+                    format: date-time
+    LaporanStok:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              kode:
+                type: string
+              nama:
+                type: string
+              kategori:
+                type:
+                - string
+                - 'null'
+              lokasi:
+                type:
+                - string
+                - 'null'
+              satuan:
+                type: string
+              stok:
+                type: integer
+              stok_minimum:
+                type: integer
+              status:
+                type: string
+                enum:
+                - aman
+                - menipis
+                - habis
+        meta:
+          type: object
+    LaporanKartuStok:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              waktu:
+                type: string
+                format: date-time
+              alasan:
+                type: string
+              masuk:
+                type: integer
+              keluar:
+                type: integer
+              saldo:
+                type: integer
+              oleh:
+                type: string
+              permintaan_nomor:
+                type:
+                - string
+                - 'null'
+        meta:
+          type: object
+    LaporanMutasi:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              kode:
+                type: string
+              nama:
+                type: string
+              satuan:
+                type: string
+              stok_awal:
+                type: integer
+              masuk:
+                type: integer
+              keluar:
+                type: integer
+              stok_akhir:
+                type: integer
+        meta:
+          type: object
+    LaporanPemakaian:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              departemen:
+                type: string
+              kode_barang:
+                type: string
+              nama_barang:
+                type: string
+              satuan:
+                type: string
+              total:
+                type: integer
+        meta:
+          type: object
+    AuditLog:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              waktu:
+                type: string
+                format: date-time
+              pelaku:
+                type: string
+              klien:
+                type:
+                - string
+                - 'null'
+              aksi:
+                type: string
+                example: permintaan.disetujui
+              entitas:
+                type: string
+              entitas_id:
+                type:
+                - string
+                - 'null'
+              keterangan:
+                type:
+                - string
+                - 'null'
+              data:
+                type:
+                - object
+                - 'null'
+  securitySchemes:
+    atkOAuth:
+      type: oauth2
+      description: OAuth 2.0 dengan Keycloak. Pengguna login lewat Authorization Code dengan PKCE (klien atk-web); skrip memakai
+        client credentials (klien atk-skrip).
+      flows:
+        authorizationCode:
+          authorizationUrl: http://localhost:8080/realms/atk/protocol/openid-connect/auth
+          tokenUrl: http://localhost:8080/realms/atk/protocol/openid-connect/token
+          scopes: &id011
+            atk:baca: Membaca barang, data master dasar, dan permintaan
+            atk:ajukan: Mengajukan dan membatalkan permintaan ATK (karyawan)
+            atk:setujui: Menyetujui atau menolak permintaan (Kepala Purchasing)
+            atk:kelola: Mengelola barang dan stok, menyerahkan barang (Petugas Gudang)
+            atk:master: Mengelola kategori, departemen, dan lokasi
+            atk:supplier: Mengelola supplier
+            atk:laporan: Dashboard, laporan, dan buku transaksi
+            atk:audit: Membaca audit log
+        clientCredentials:
+          tokenUrl: http://localhost:8080/realms/atk/protocol/openid-connect/token
+          scopes: *id011

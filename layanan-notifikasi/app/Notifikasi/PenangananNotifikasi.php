@@ -9,12 +9,16 @@ use InvalidArgumentException;
  * Handler idempoten: pesan dengan message_id yang sama hanya dicatat satu kali,
  * sehingga pengiriman ulang (at-least-once) dari outbox relay tidak menggandakan notifikasi.
  * Notifikasi disimulasikan dengan mencatatnya ke tabel log_notifikasi.
+ *
+ * Event permintaan: diajukan -> disetujui -> diserahkan, atau ditolak.
  */
 class PenangananNotifikasi
 {
     private const WAJIB = [
         'permintaan.diajukan' => ['nomor', 'kode_barang', 'jumlah', 'pemohon', 'bagian'],
         'permintaan.disetujui' => ['nomor', 'kode_barang', 'jumlah', 'pemohon', 'disetujui_oleh'],
+        'permintaan.diserahkan' => ['nomor', 'pemohon', 'diserahkan_oleh'],
+        'permintaan.ditolak' => ['nomor', 'pemohon', 'ditolak_oleh', 'alasan'],
     ];
 
     private const WAJIB_STOK = ['kode', 'perubahan', 'alasan', 'stok_sesudah', 'stok_minimum'];
@@ -52,19 +56,37 @@ class PenangananNotifikasi
 
     private function susun(string $routingKey, array $p): array
     {
+        $ringkasan = $this->ringkasanBarang($p);
+
         if ($routingKey === 'permintaan.diajukan') {
             return [
                 'permintaan-baru',
-                'petugas-gudang',
-                "Permintaan baru {$p['nomor']}: {$p['pemohon']} ({$p['bagian']}) meminta {$p['jumlah']} x {$p['kode_barang']}.",
+                'kepala-purchasing',
+                "Permintaan baru {$p['nomor']}: {$p['pemohon']} ({$p['bagian']}) meminta {$ringkasan}. Menunggu persetujuan.",
             ];
         }
 
         if ($routingKey === 'permintaan.disetujui') {
             return [
                 'permintaan-disetujui',
+                'petugas-gudang',
+                "Permintaan {$p['nomor']} dari {$p['pemohon']} ({$ringkasan}) disetujui oleh {$p['disetujui_oleh']}. Siap diserahkan.",
+            ];
+        }
+
+        if ($routingKey === 'permintaan.diserahkan') {
+            return [
+                'permintaan-diserahkan',
                 (string) $p['pemohon'],
-                "Permintaan {$p['nomor']} ({$p['jumlah']} x {$p['kode_barang']}) disetujui oleh {$p['disetujui_oleh']}.",
+                "Permintaan {$p['nomor']} sudah diserahkan oleh {$p['diserahkan_oleh']}. Silakan ambil barang Anda.",
+            ];
+        }
+
+        if ($routingKey === 'permintaan.ditolak') {
+            return [
+                'permintaan-ditolak',
+                (string) $p['pemohon'],
+                "Permintaan {$p['nomor']} ditolak oleh {$p['ditolak_oleh']}. Alasan: {$p['alasan']}.",
             ];
         }
 
@@ -81,5 +103,16 @@ class PenangananNotifikasi
             'purchasing',
             "Stok {$p['kode']} berubah {$p['perubahan']} ({$p['alasan']}), kini {$p['stok_sesudah']}.",
         ];
+    }
+
+    /** "3 x ATK-001, 2 x ATK-002" dari daftar items; bila tidak ada, dari barang pertama. */
+    private function ringkasanBarang(array $p): string
+    {
+        $items = $p['items'] ?? null;
+        if (is_array($items) && $items !== []) {
+            return implode(', ', array_map(fn ($i) => ($i['jumlah'] ?? '?').' x '.($i['kode_barang'] ?? '?'), $items));
+        }
+
+        return isset($p['jumlah'], $p['kode_barang']) ? "{$p['jumlah']} x {$p['kode_barang']}" : '(rincian tidak tersedia)';
     }
 }

@@ -158,3 +158,8 @@ stok menampilkan peringatan menipis (stok tersisa 3, minimum 5). Isi notifikasi 
 - **Outbox:** Layanan Inventori tidak memanggil RabbitMQ di dalam request. Perubahan data dan pesan outbox disimpan dalam satu
   transaksi, sehingga event tidak hilang walau broker mati.
 - Sistem Accurate tidak termasuk dalam integrasi karena kelompok tidak memiliki akses ke sistem tersebut.
+
+## Checkpoint 2: autentikasi, peran, dan UI
+
+Login lewat Keycloak (OAuth 2.0 + PKCE), otorisasi berbasis peran (karyawan dan petugas), UI web, dan buku transaksi.
+Cara menjalankan, akun uji, peta akses, dan skenario demo ada di [README-CP2.md](README-CP2.md).

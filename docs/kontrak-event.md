@@ -6,7 +6,7 @@ Semua event diterbitkan oleh **Layanan Inventori ATK** (`inventori-atk`) ke exch
 
 Setiap pesan membawa properti AMQP: `message_id` (UUID, kunci idempotensi), `type` (nama event),
 dan `timestamp`. Nama event berbentuk lampau karena menyatakan fakta yang sudah terjadi.
-Nama dan tipe field tidak boleh diubah tanpa menaikkan versi kontrak.
+Perubahan kontrak bersifat **aditif**: field baru boleh ditambahkan, field yang ada tidak diubah nama atau tipenya.
 
 ## Event
 
@@ -14,31 +14,34 @@ Nama dan tipe field tidak boleh diubah tanpa menaikkan versi kontrak.
 | --- | --- | --- | --- | --- |
 | PermintaanAtkDiajukan | atk.events | `permintaan.diajukan` | inventori-atk | layanan-notifikasi (queue `notifikasi.permintaan`) |
 | PermintaanAtkDisetujui | atk.events | `permintaan.disetujui` | inventori-atk | layanan-notifikasi (queue `notifikasi.permintaan`) |
+| PermintaanAtkDitolak | atk.events | `permintaan.ditolak` | inventori-atk | layanan-notifikasi (queue `notifikasi.permintaan`) |
+| PermintaanAtkDiserahkan | atk.events | `permintaan.diserahkan` | inventori-atk | layanan-notifikasi (queue `notifikasi.permintaan`) |
 | StokDisesuaikan | atk.events | `stok.barang_masuk`, `stok.barang_keluar`, `stok.koreksi` | inventori-atk | layanan-notifikasi (queue `notifikasi.stok`) |
+
+Siklus permintaan: `diajukan` -> `disetujui` -> `diserahkan`, atau `ditolak`. Perubahan Fase 1: **persetujuan tidak lagi mengurangi stok**;
+stok berkurang saat barang **diserahkan** (event `PermintaanAtkDiserahkan` dan satu `StokDisesuaikan` per barang).
 
 ## Payload
 
-**PermintaanAtkDiajukan**
+**Field umum permintaan** (ada pada PermintaanAtkDiajukan dan PermintaanAtkDisetujui; sebagian pada event lain)
 
 | Field | Tipe | Keterangan |
 | --- | --- | --- |
 | nomor | string | Nomor permintaan, mis. `PRM-0001` |
-| kode_barang | string | Kode barang, mis. `ATK-001` |
-| jumlah | integer | Jumlah diminta (>= 1) |
+| kode_barang | string | Barang pertama (dipertahankan untuk konsumen lama) |
+| jumlah | integer | Jumlah barang pertama (dipertahankan untuk konsumen lama) |
+| items | array | Seluruh barang: `[{kode_barang: string, jumlah: integer}]` |
 | pemohon | string | Nama pemohon |
-| bagian | string | Bagian/departemen pemohon |
+| bagian | string | Departemen pemohon |
 | terjadi_pada | string (date-time) | Waktu kejadian, ISO 8601 |
 
-**PermintaanAtkDisetujui**
+Field tambahan per event:
 
-| Field | Tipe | Keterangan |
-| --- | --- | --- |
-| nomor | string | Nomor permintaan |
-| kode_barang | string | Kode barang |
-| jumlah | integer | Jumlah yang disetujui |
-| pemohon | string | Nama pemohon |
-| disetujui_oleh | string | Petugas yang menyetujui |
-| terjadi_pada | string (date-time) | Waktu kejadian, ISO 8601 |
+| Event | Field tambahan |
+| --- | --- |
+| PermintaanAtkDisetujui | `disetujui_oleh` (string): username penyetuju, atau `sistem` bila kebijakan persetujuan otomatis |
+| PermintaanAtkDitolak | `ditolak_oleh` (string), `alasan` (string) |
+| PermintaanAtkDiserahkan | `diserahkan_oleh` (string) |
 
 **StokDisesuaikan**
 
@@ -49,6 +52,7 @@ Nama dan tipe field tidak boleh diubah tanpa menaikkan versi kontrak.
 | alasan | string | `barang_masuk`, `barang_keluar`, atau `koreksi` |
 | stok_sesudah | integer | Stok setelah penyesuaian |
 | stok_minimum | integer | Batas stok menipis barang tersebut |
+| oleh | string | Pelaku: username pegawai, atau `klien:<id>` untuk service account |
 | terjadi_pada | string (date-time) | Waktu kejadian, ISO 8601 |
 
 ## Topologi
@@ -57,6 +61,9 @@ Nama dan tipe field tidak boleh diubah tanpa menaikkan versi kontrak.
 | --- | --- | --- | --- |
 | `notifikasi.permintaan` | `permintaan.*` | `atk.dlx` (fanout) -> `notifikasi.permintaan.dlq` | `php artisan notifikasi:permintaan` |
 | `notifikasi.stok` | `stok.*` | tidak ada (pesan boleh dibuang) | `php artisan notifikasi:stok` |
+
+Consumer Layanan Notifikasi **harus diperbarui bersama Fase 1**: routing key `permintaan.diserahkan` dan `permintaan.ditolak` hanya dikenali
+oleh versi handler baru; versi lama akan menolaknya ke DLQ.
 
 ## Jaminan pengiriman
 
