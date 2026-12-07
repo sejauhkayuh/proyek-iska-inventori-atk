@@ -1,0 +1,5 @@
+OIDC_ISSUER=http://localhost:8080/realms/atk
+OIDC_JWKS_URL=http://keycloak:8080/realms/atk/protocol/openid-connect/certs
+OIDC_AUDIENCE=atk-api
+OIDC_BATAS_PER_MENIT=120
+UI_ORIGIN=http://localhost:3000
