@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\VerifikasiJwt;
 use App\Messaging\RabbitPublisher;
 use App\Models\Barang;
 use App\Models\Outbox;
@@ -17,6 +18,14 @@ use Tests\TestCase;
 class OutboxTest extends TestCase
 {
     use RefreshDatabase;
+
+    // Autentikasi dan otorisasi diuji di AutentikasiTest dan OtorisasiPeranTest;
+    // test ini fokus pada perilaku bisnis, jadi pemeriksaan token dilewati.
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutMiddleware(VerifikasiJwt::class);
+    }
 
     private function barangContoh(int $stok = 10): Barang
     {
@@ -50,18 +59,19 @@ class OutboxTest extends TestCase
         $this->assertSame('permintaan.diajukan', $pesan->routing_key);
         $this->assertNull($pesan->dikirim_pada);
         $this->assertSame('PRM-0001', $pesan->payload['nomor']);
+        $this->assertSame('ATK-001', $pesan->payload['items'][0]['kode_barang']);
     }
 
-    public function test_persetujuan_mencatat_event_permintaan_dan_event_stok(): void
+    public function test_persetujuan_dan_penyerahan_mencatat_event_permintaan_dan_event_stok(): void
     {
         $this->barangContoh(stok: 10);
         $this->ajukan(jumlah: 2);
 
-        $this->postJson('/api/v1/permintaan/PRM-0001/persetujuan', ['disetujui_oleh' => 'Petugas Gudang'])
-            ->assertOk();
+        $this->postJson('/api/v1/permintaan/PRM-0001/persetujuan', [])->assertOk();
+        $this->postJson('/api/v1/permintaan/PRM-0001/penyerahan', [])->assertOk();
 
         $this->assertSame(
-            ['permintaan.diajukan', 'stok.barang_keluar', 'permintaan.disetujui'],
+            ['permintaan.diajukan', 'permintaan.disetujui', 'stok.barang_keluar', 'permintaan.diserahkan'],
             Outbox::orderBy('id')->pluck('routing_key')->all(),
         );
         $stok = Outbox::where('routing_key', 'stok.barang_keluar')->first();

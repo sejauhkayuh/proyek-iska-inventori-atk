@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\VerifikasiJwt;
 use App\Models\Barang;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -13,6 +14,14 @@ use Tests\TestCase;
 class BarangApiTest extends TestCase
 {
     use RefreshDatabase;
+
+    // Autentikasi dan otorisasi diuji di AutentikasiTest dan OtorisasiPeranTest;
+    // test ini fokus pada perilaku bisnis, jadi pemeriksaan token dilewati.
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutMiddleware(VerifikasiJwt::class);
+    }
 
     private function barangContoh(int $stok = 10): Barang
     {
