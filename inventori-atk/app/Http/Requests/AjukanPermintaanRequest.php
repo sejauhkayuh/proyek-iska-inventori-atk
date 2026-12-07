@@ -14,7 +14,8 @@ class AjukanPermintaanRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'pemohon' => ['required', 'string', 'max:120'],
+            // Bila token milik pengguna yang login, pemohon diambil dari token dan field ini diabaikan.
+            'pemohon' => ['nullable', 'string', 'max:120'],
             'bagian' => ['required', 'string', 'max:80'],
             'kode_barang' => ['required', 'string', 'regex:/^[A-Z]{3}-[0-9]{3}$/'],
             'jumlah' => ['required', 'integer', 'min:1'],

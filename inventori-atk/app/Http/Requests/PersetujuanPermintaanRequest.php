@@ -14,7 +14,8 @@ class PersetujuanPermintaanRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'disetujui_oleh' => ['required', 'string', 'max:120'],
+            // Bila token milik pengguna yang login, penyetuju diambil dari token dan field ini diabaikan.
+            'disetujui_oleh' => ['nullable', 'string', 'max:120'],
         ];
     }
 }

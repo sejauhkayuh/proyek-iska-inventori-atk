@@ -10,7 +10,8 @@ class StokTidakCukup extends RuntimeException
         public readonly string $kode,
         public readonly int $tersedia,
         public readonly int $diminta,
+        ?string $detail = null,
     ) {
-        parent::__construct("Stok {$kode} tinggal {$tersedia}, tidak bisa dikurangi {$diminta}.");
+        parent::__construct($detail ?? "Stok {$kode} tinggal {$tersedia}, tidak bisa dikurangi {$diminta}.");
     }
 }
