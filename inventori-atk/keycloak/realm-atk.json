@@ -1,0 +1,482 @@
+{
+  "realm": "atk",
+  "displayName": "Inventori ATK PT Ina Nata Boga",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "editUsernameAllowed": false,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      {
+        "name": "super_admin",
+        "description": "Super Admin: mengelola akun, role, konfigurasi, dan master data. Tidak berwenang menyetujui permintaan atau mengubah stok"
+      },
+      {
+        "name": "admin_purchasing",
+        "description": "Admin Purchasing: mengelola supplier, data master, dan (fase berikutnya) permintaan pembelian dan PO"
+      },
+      {
+        "name": "kepala_purchasing",
+        "description": "Kepala Purchasing: menyetujui atau menolak permintaan (dan pembelian pada fase berikutnya), melihat laporan dan audit"
+      },
+      {
+        "name": "petugas_gudang",
+        "description": "Petugas Gudang: mengelola barang dan stok, menyerahkan barang, melihat laporan stok"
+      },
+      {
+        "name": "karyawan",
+        "description": "Karyawan: melihat katalog ATK dan mengajukan permintaan barang"
+      },
+      {
+        "name": "auditor",
+        "description": "Auditor/Manajemen: melihat laporan, riwayat transaksi, dan audit log tanpa mengubah data"
+      },
+      {
+        "name": "petugas",
+        "description": "(Lama, dipertahankan agar akun lama tetap berfungsi) setara Petugas Gudang. Pindahkan akun ke petugas_gudang secara bertahap"
+      }
+    ]
+  },
+  "clientScopes": [
+    {
+      "name": "atk:baca",
+      "description": "Membaca barang, data master dasar, dan permintaan",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "atk:ajukan",
+      "description": "Mengajukan dan membatalkan permintaan ATK",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "atk:setujui",
+      "description": "Menyetujui atau menolak permintaan ATK",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "atk:kelola",
+      "description": "Mengelola barang dan stok, menyerahkan barang",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "atk:master",
+      "description": "Mengelola kategori, departemen, dan lokasi",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "atk:supplier",
+      "description": "Mengelola supplier",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "atk:laporan",
+      "description": "Dashboard, laporan, dan buku transaksi",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "atk:audit",
+      "description": "Membaca audit log",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    }
+  ],
+  "scopeMappings": [
+    {
+      "clientScope": "atk:baca",
+      "roles": [
+        "super_admin",
+        "admin_purchasing",
+        "kepala_purchasing",
+        "petugas_gudang",
+        "petugas",
+        "karyawan",
+        "auditor"
+      ]
+    },
+    {
+      "clientScope": "atk:ajukan",
+      "roles": [
+        "karyawan"
+      ]
+    },
+    {
+      "clientScope": "atk:setujui",
+      "roles": [
+        "kepala_purchasing"
+      ]
+    },
+    {
+      "clientScope": "atk:kelola",
+      "roles": [
+        "petugas_gudang",
+        "petugas"
+      ]
+    },
+    {
+      "clientScope": "atk:master",
+      "roles": [
+        "super_admin",
+        "admin_purchasing",
+        "petugas_gudang",
+        "petugas"
+      ]
+    },
+    {
+      "clientScope": "atk:supplier",
+      "roles": [
+        "super_admin",
+        "admin_purchasing",
+        "kepala_purchasing"
+      ]
+    },
+    {
+      "clientScope": "atk:laporan",
+      "roles": [
+        "super_admin",
+        "admin_purchasing",
+        "kepala_purchasing",
+        "petugas_gudang",
+        "petugas",
+        "auditor"
+      ]
+    },
+    {
+      "clientScope": "atk:audit",
+      "roles": [
+        "super_admin",
+        "kepala_purchasing",
+        "auditor"
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "atk-web",
+      "name": "Aplikasi Web Inventori ATK",
+      "description": "UI yang dipakai seluruh pengguna (Authorization Code + PKCE)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "serviceAccountsEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/*"
+      },
+      "defaultClientScopes": [
+        "atk:baca",
+        "atk:ajukan",
+        "atk:setujui",
+        "atk:kelola",
+        "atk:master",
+        "atk:supplier",
+        "atk:laporan",
+        "atk:audit"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "audience-atk-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "atk-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "sub",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "username",
+            "claim.name": "preferred_username",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "nama lengkap",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-full-name-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "peran",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "realm_access.roles",
+            "multivalued": "true",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "atk-skrip",
+      "name": "Skrip operasional dan demo",
+      "description": "Service account (client credentials) untuk skrip: berperan karyawan, petugas gudang, dan kepala purchasing",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "rahasia-skrip-ganti-di-produksi",
+      "standardFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "defaultClientScopes": [
+        "atk:baca",
+        "atk:ajukan",
+        "atk:setujui",
+        "atk:kelola",
+        "atk:master",
+        "atk:supplier",
+        "atk:laporan",
+        "atk:audit"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "audience-atk-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "atk-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "sub",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "budi",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Budi",
+      "lastName": "Santoso",
+      "email": "budi@inanataboga.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Budi-12345",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "karyawan"
+      ]
+    },
+    {
+      "username": "sari",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Sari",
+      "lastName": "Wulandari",
+      "email": "sari@inanataboga.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Sari-12345",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "karyawan"
+      ]
+    },
+    {
+      "username": "gudang",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Petugas",
+      "lastName": "Gudang",
+      "email": "gudang@inanataboga.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Gudang-12345",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "petugas_gudang"
+      ]
+    },
+    {
+      "username": "purchasing",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "Purchasing",
+      "email": "purchasing@inanataboga.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Purchasing-12345",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin_purchasing"
+      ]
+    },
+    {
+      "username": "kepala",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Kepala",
+      "lastName": "Purchasing",
+      "email": "kepala@inanataboga.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Kepala-12345",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "kepala_purchasing"
+      ]
+    },
+    {
+      "username": "auditor",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Auditor",
+      "lastName": "Internal",
+      "email": "auditor@inanataboga.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Auditor-12345",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "auditor"
+      ]
+    },
+    {
+      "username": "superadmin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Super",
+      "lastName": "Admin",
+      "email": "superadmin@inanataboga.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Superadmin-12345",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "super_admin"
+      ]
+    },
+    {
+      "username": "tamu",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Tamu",
+      "lastName": "Uji",
+      "email": "tamu@inanataboga.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Tamu-12345",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "service-account-atk-skrip",
+      "enabled": true,
+      "serviceAccountClientId": "atk-skrip",
+      "realmRoles": [
+        "karyawan",
+        "petugas_gudang",
+        "kepala_purchasing"
+      ]
+    }
+  ]
+}

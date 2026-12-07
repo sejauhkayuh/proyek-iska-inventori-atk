@@ -1,4 +1,5 @@
-# Menambahkan RabbitMQ ke Laravel Sail. File ini otomatis digabung dengan compose.yaml.
+# Menambahkan RabbitMQ, Keycloak, dan UI web ke Laravel Sail.
+# File ini otomatis digabung dengan compose.yaml saat menjalankan sail up.
 services:
   rabbitmq:
     image: 'rabbitmq:4-management'
@@ -16,6 +17,34 @@ services:
       test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
       retries: 5
       timeout: 5s
+
+  # Authorization server (OAuth 2.0 / OpenID Connect). Realm "atk" diimpor dari folder keycloak/.
+  # Mode pengembangan saja; kata sandi admin di bawah hanya untuk latihan.
+  keycloak:
+    image: '${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.7}'
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: '${KEYCLOAK_ADMIN:-admin}'
+      KC_BOOTSTRAP_ADMIN_PASSWORD: '${KEYCLOAK_ADMIN_PASSWORD:-admin}'
+      # Semua token memakai issuer http://localhost:8080, baik diminta dari browser maupun dari container lain.
+      KC_HOSTNAME: 'http://localhost:${FORWARD_KEYCLOAK_PORT:-8080}'
+    ports:
+      - '${FORWARD_KEYCLOAK_PORT:-8080}:8080'
+    volumes:
+      - './keycloak:/opt/keycloak/data/import'
+    networks:
+      - sail
+
+  # UI web (HTML dan JavaScript statis). Mengambil dan menyimpan data hanya lewat API.
+  ui:
+    image: 'nginx:alpine'
+    ports:
+      - '${UI_PORT:-3000}:80'
+    volumes:
+      - '../ui-atk:/usr/share/nginx/html:ro'
+    networks:
+      - sail
+
 volumes:
   sail-rabbitmq:
     driver: local
