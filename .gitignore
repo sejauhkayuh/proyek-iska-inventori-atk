@@ -7,3 +7,8 @@ backup/
 inventori-atk/keycloak/realm-atk.json
 
 inventori-atk/keycloak/realm-atk.json
+
+# cadangan dan sisa editor
+*.sebelum-fase2
+*.sebelum-ui
+*.save
