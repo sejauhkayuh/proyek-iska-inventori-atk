@@ -91,3 +91,11 @@ small.muted { font-size: 12px; }
 .lencana.dibatalkan, .lencana.nonaktif { background: #eceff3; color: var(--muted); }
 .lencana.habis { background: #fde8e6; color: var(--bad); }
 .lencana.aman, .lencana.aktif { background: #e3f3ea; color: var(--ok); }
+
+/* ---- Fase 2: pembelian, penerimaan, retur ---- */
+.lencana.draf { background: #eceff3; color: var(--muted); }
+.lencana.dipesan { background: #fbefe3; color: var(--orange); }
+.lencana.diterima_sebagian { background: #fff4d6; color: var(--warn); }
+.lencana.selesai { background: #e3f3ea; color: var(--ok); }
+dialog.lebar { max-width: 760px; }
+dialog td input[type=number] { min-width: 90px; width: 110px; text-align: right; }
