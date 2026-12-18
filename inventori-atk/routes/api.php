@@ -5,6 +5,9 @@ use App\Http\Controllers\Api\BarangController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\LaporanController;
 use App\Http\Controllers\Api\MasterController;
+use App\Http\Controllers\Api\PembelianController;
+use App\Http\Controllers\Api\PenerimaanController;
+use App\Http\Controllers\Api\ReturSupplierController;
 use App\Http\Controllers\Api\PermintaanController;
 use App\Http\Controllers\Api\ProfilSayaController;
 use App\Http\Controllers\Api\RiwayatStokController;
@@ -74,6 +77,25 @@ Route::prefix('v1')->group(function () {
         Route::get('/laporan/kartu-stok', [LaporanController::class, 'kartuStok']);
         Route::get('/laporan/mutasi', [LaporanController::class, 'mutasi']);
         Route::get('/laporan/pemakaian-departemen', [LaporanController::class, 'pemakaianDepartemen']);
+    });
+
+    // Fase 2: pembelian, penerimaan, retur ke supplier. Memakai scope yang sudah ada (tanpa perubahan Keycloak).
+    Route::middleware('jwt:atk:laporan')->group(function () {
+        Route::get('/pembelian', [PembelianController::class, 'index']);
+        Route::get('/pembelian/{pesanan:nomor}', [PembelianController::class, 'show']);
+        Route::get('/penerimaan', [PenerimaanController::class, 'index']);
+        Route::get('/penerimaan/{penerimaan:nomor}', [PenerimaanController::class, 'show']);
+        Route::get('/retur', [ReturSupplierController::class, 'index']);
+        Route::get('/retur/{retur:nomor}', [ReturSupplierController::class, 'show']);
+        Route::get('/supplier-aktif', [PembelianController::class, 'supplierAktif']);
+    });
+
+    Route::middleware('jwt:atk:kelola')->group(function () {
+        Route::post('/pembelian', [PembelianController::class, 'store']);
+        Route::post('/pembelian/{pesanan:nomor}/pemesanan', [PembelianController::class, 'pesan']);
+        Route::post('/pembelian/{pesanan:nomor}/pembatalan', [PembelianController::class, 'batalkan']);
+        Route::post('/pembelian/{pesanan:nomor}/penerimaan', [PenerimaanController::class, 'store']);
+        Route::post('/pembelian/{pesanan:nomor}/retur', [ReturSupplierController::class, 'store']);
     });
 
     Route::middleware('jwt:atk:audit')->group(function () {

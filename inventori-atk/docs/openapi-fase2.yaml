@@ -1,0 +1,187 @@
+# Fragmen OpenAPI untuk Fase 2. Gabungkan isi "paths" dan "components.schemas" ke openapi.yaml.
+paths:
+  /v1/pembelian:
+    get:
+      summary: Daftar pesanan pembelian
+      security: [{ bearerAuth: [atk:laporan] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [draf, dipesan, diterima_sebagian, selesai, dibatalkan] } }
+        - { name: supplier_id, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Daftar pesanan, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/PesananPembelian' } } } } } } }
+    post:
+      summary: Buat pesanan pembelian (status draf)
+      security: [{ bearerAuth: [atk:kelola] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PesananPembelianBaru' } } }
+      responses:
+        '201': { description: Pesanan dibuat, content: { application/json: { schema: { $ref: '#/components/schemas/PesananPembelianResponse' } } } }
+        '422': { description: Data tidak valid, content: { application/problem+json: {} } }
+  /v1/pembelian/{nomor}:
+    get:
+      summary: Detail pesanan pembelian
+      security: [{ bearerAuth: [atk:laporan] }]
+      parameters: [{ $ref: '#/components/parameters/NomorPesanan' }]
+      responses:
+        '200': { description: Detail pesanan, content: { application/json: { schema: { $ref: '#/components/schemas/PesananPembelianResponse' } } } }
+        '404': { description: Tidak ditemukan }
+  /v1/pembelian/{nomor}/pemesanan:
+    post:
+      summary: Kirim pesanan ke supplier (draf menjadi dipesan)
+      security: [{ bearerAuth: [atk:kelola] }]
+      parameters: [{ $ref: '#/components/parameters/NomorPesanan' }]
+      responses:
+        '200': { description: Pesanan dipesan, content: { application/json: { schema: { $ref: '#/components/schemas/PesananPembelianResponse' } } } }
+        '409': { description: Status tidak mengizinkan, content: { application/problem+json: {} } }
+  /v1/pembelian/{nomor}/pembatalan:
+    post:
+      summary: Batalkan pesanan (draf atau dipesan, belum ada penerimaan)
+      security: [{ bearerAuth: [atk:kelola] }]
+      parameters: [{ $ref: '#/components/parameters/NomorPesanan' }]
+      responses:
+        '200': { description: Pesanan dibatalkan, content: { application/json: { schema: { $ref: '#/components/schemas/PesananPembelianResponse' } } } }
+        '409': { description: Status tidak mengizinkan, content: { application/problem+json: {} } }
+  /v1/pembelian/{nomor}/penerimaan:
+    post:
+      summary: Catat penerimaan barang (stok bertambah)
+      security: [{ bearerAuth: [atk:kelola] }]
+      parameters: [{ $ref: '#/components/parameters/NomorPesanan' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PenerimaanBaru' } } }
+      responses:
+        '201': { description: Penerimaan dicatat, content: { application/json: { schema: { $ref: '#/components/schemas/PenerimaanResponse' } } } }
+        '409': { description: Status pesanan tidak mengizinkan, content: { application/problem+json: {} } }
+        '422': { description: Jumlah melebihi sisa pesanan atau data tidak valid, content: { application/problem+json: {} } }
+  /v1/pembelian/{nomor}/retur:
+    post:
+      summary: Retur barang ke supplier (stok berkurang)
+      security: [{ bearerAuth: [atk:kelola] }]
+      parameters: [{ $ref: '#/components/parameters/NomorPesanan' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReturBaru' } } }
+      responses:
+        '201': { description: Retur dicatat, content: { application/json: { schema: { $ref: '#/components/schemas/ReturResponse' } } } }
+        '409': { description: Status pesanan atau stok tidak mengizinkan, content: { application/problem+json: {} } }
+        '422': { description: Jumlah melebihi barang yang diterima atau data tidak valid, content: { application/problem+json: {} } }
+  /v1/penerimaan:
+    get:
+      summary: Daftar penerimaan barang
+      security: [{ bearerAuth: [atk:laporan] }]
+      parameters: [{ name: pesanan, in: query, schema: { type: string, example: PO-0001 } }]
+      responses:
+        '200': { description: Daftar penerimaan, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Penerimaan' } } } } } } }
+  /v1/penerimaan/{nomor}:
+    get:
+      summary: Detail penerimaan
+      security: [{ bearerAuth: [atk:laporan] }]
+      parameters: [{ name: nomor, in: path, required: true, schema: { type: string, example: TRM-0001 } }]
+      responses:
+        '200': { description: Detail penerimaan, content: { application/json: { schema: { $ref: '#/components/schemas/PenerimaanResponse' } } } }
+  /v1/retur:
+    get:
+      summary: Daftar retur ke supplier
+      security: [{ bearerAuth: [atk:laporan] }]
+      parameters: [{ name: pesanan, in: query, schema: { type: string, example: PO-0001 } }]
+      responses:
+        '200': { description: Daftar retur, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ReturSupplier' } } } } } } }
+  /v1/retur/{nomor}:
+    get:
+      summary: Detail retur
+      security: [{ bearerAuth: [atk:laporan] }]
+      parameters: [{ name: nomor, in: path, required: true, schema: { type: string, example: RTR-0001 } }]
+      responses:
+        '200': { description: Detail retur, content: { application/json: { schema: { $ref: '#/components/schemas/ReturResponse' } } } }
+components:
+  parameters:
+    NomorPesanan: { name: nomor, in: path, required: true, schema: { type: string, example: PO-0001 } }
+  schemas:
+    ItemJumlah:
+      type: object
+      required: [kode_barang, jumlah]
+      properties:
+        kode_barang: { type: string, example: ATK-001 }
+        jumlah: { type: integer, minimum: 1 }
+    PesananPembelianBaru:
+      type: object
+      required: [supplier_id, items]
+      properties:
+        supplier_id: { type: integer }
+        catatan: { type: string, maxLength: 255 }
+        items:
+          type: array
+          minItems: 1
+          items:
+            allOf:
+              - $ref: '#/components/schemas/ItemJumlah'
+              - type: object
+                properties: { harga_satuan: { type: integer, minimum: 0, description: Rupiah per satuan } }
+    PenerimaanBaru:
+      type: object
+      required: [items]
+      properties:
+        no_surat_jalan: { type: string, maxLength: 60 }
+        catatan: { type: string, maxLength: 255 }
+        items: { type: array, minItems: 1, items: { $ref: '#/components/schemas/ItemJumlah' } }
+    ReturBaru:
+      type: object
+      required: [alasan, items]
+      properties:
+        alasan: { type: string, maxLength: 255 }
+        items: { type: array, minItems: 1, items: { $ref: '#/components/schemas/ItemJumlah' } }
+    PesananPembelian:
+      type: object
+      properties:
+        nomor: { type: string, example: PO-0001 }
+        status: { type: string, enum: [draf, dipesan, diterima_sebagian, selesai, dibatalkan] }
+        supplier: { type: object, properties: { id: { type: integer }, kode: { type: string }, nama: { type: string } } }
+        catatan: { type: string, nullable: true }
+        dibuat_oleh: { type: string }
+        dibuat_pada: { type: string, format: date-time }
+        dipesan_oleh: { type: string, nullable: true }
+        dipesan_pada: { type: string, format: date-time, nullable: true }
+        dibatalkan_oleh: { type: string, nullable: true }
+        total: { type: integer }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              kode_barang: { type: string }
+              nama: { type: string }
+              satuan: { type: string }
+              jumlah_dipesan: { type: integer }
+              jumlah_diterima: { type: integer }
+              jumlah_diretur: { type: integer }
+              harga_satuan: { type: integer }
+              subtotal: { type: integer }
+    PesananPembelianResponse:
+      type: object
+      properties: { data: { $ref: '#/components/schemas/PesananPembelian' } }
+    Penerimaan:
+      type: object
+      properties:
+        nomor: { type: string, example: TRM-0001 }
+        pesanan: { type: string, example: PO-0001 }
+        no_surat_jalan: { type: string, nullable: true }
+        catatan: { type: string, nullable: true }
+        diterima_oleh: { type: string }
+        diterima_pada: { type: string, format: date-time }
+        items: { type: array, items: { type: object, properties: { kode_barang: { type: string }, nama: { type: string }, satuan: { type: string }, jumlah: { type: integer } } } }
+    PenerimaanResponse:
+      type: object
+      properties: { data: { $ref: '#/components/schemas/Penerimaan' } }
+    ReturSupplier:
+      type: object
+      properties:
+        nomor: { type: string, example: RTR-0001 }
+        pesanan: { type: string, example: PO-0001 }
+        alasan: { type: string }
+        dibuat_oleh: { type: string }
+        dibuat_pada: { type: string, format: date-time }
+        items: { type: array, items: { type: object, properties: { kode_barang: { type: string }, nama: { type: string }, satuan: { type: string }, jumlah: { type: integer } } } }
+    ReturResponse:
+      type: object
+      properties: { data: { $ref: '#/components/schemas/ReturSupplier' } }
