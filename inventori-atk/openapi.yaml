@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Layanan Inventori ATK — PT Ina Nata Boga
-  version: 1.2.0
+  version: 1.3.0
   contact:
     name: Tim Proyek Inventori ATK
     email: inventori@inanataboga.test
@@ -34,6 +34,8 @@ tags:
   description: Dashboard, laporan persediaan, dan buku transaksi
 - name: Audit
   description: Jejak audit aktivitas
+- name: Pembelian
+  description: 'Pembelian ke supplier: pesanan, penerimaan barang, dan retur (stok masuk dan keluar)'
 paths:
   /v1/saya:
     get:
@@ -1062,6 +1064,371 @@ paths:
       security:
       - atkOAuth:
         - atk:audit
+  /v1/supplier-aktif:
+    get:
+      tags:
+      - Pembelian
+      operationId: daftarSupplierAktif
+      summary: Menampilkan supplier aktif untuk pilihan pesanan
+      description: Hanya id, kode, dan nama supplier yang berstatus aktif. Tidak memerlukan scope atk:supplier, sehingga petugas
+        gudang dapat memilih supplier saat membuat pesanan pembelian.
+      responses:
+        '200':
+          description: Daftar supplier aktif
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DaftarSupplierAktif'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/AksesDitolak'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyak'
+      security:
+      - atkOAuth:
+        - atk:laporan
+  /v1/pembelian:
+    get:
+      tags:
+      - Pembelian
+      operationId: daftarPembelian
+      summary: Menampilkan daftar pesanan pembelian
+      description: Terbaru dahulu, paling banyak 200 baris. Dapat difilter menurut status dan supplier.
+      parameters:
+      - $ref: '#/components/parameters/StatusPembelian'
+      - $ref: '#/components/parameters/SupplierIdQuery'
+      responses:
+        '200':
+          description: Daftar pesanan pembelian
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DaftarPesananPembelian'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/AksesDitolak'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyak'
+      security:
+      - atkOAuth:
+        - atk:laporan
+    post:
+      tags:
+      - Pembelian
+      operationId: buatPembelian
+      summary: Membuat pesanan pembelian (draf)
+      description: Hanya petugas gudang. Supplier dan semua barang harus aktif, tanpa barang ganda. Pesanan disimpan berstatus
+        draf dan belum dikirim ke supplier.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PesananPembelianBaru'
+      responses:
+        '201':
+          description: Pesanan dibuat berstatus draf
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PesananPembelianTunggal'
+          headers:
+            Location:
+              description: Alamat pesanan, mis. /api/v1/pembelian/PO-0001
+              schema:
+                type: string
+        '422':
+          $ref: '#/components/responses/ValidasiGagal'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/AksesDitolak'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyak'
+      security:
+      - atkOAuth:
+        - atk:kelola
+  /v1/pembelian/{nomor}:
+    parameters:
+    - $ref: '#/components/parameters/NomorPembelian'
+    get:
+      tags:
+      - Pembelian
+      operationId: detailPembelian
+      summary: Menampilkan detail pesanan pembelian
+      description: Memuat supplier, item beserta jumlah dipesan, diterima, dan diretur, serta total nilai pesanan.
+      responses:
+        '200':
+          description: Detail pesanan pembelian
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PesananPembelianTunggal'
+        '404':
+          $ref: '#/components/responses/TidakDitemukan'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/AksesDitolak'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyak'
+      security:
+      - atkOAuth:
+        - atk:laporan
+  /v1/pembelian/{nomor}/pemesanan:
+    parameters:
+    - $ref: '#/components/parameters/NomorPembelian'
+    post:
+      tags:
+      - Pembelian
+      operationId: pesanPembelian
+      summary: Mengirim pesanan ke supplier
+      description: Hanya petugas gudang. Pesanan harus berstatus draf; statusnya menjadi dipesan dan event pembelian.dipesan
+        diterbitkan lewat outbox.
+      responses:
+        '200':
+          description: Pesanan dipesan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PesananPembelianTunggal'
+        '404':
+          $ref: '#/components/responses/TidakDitemukan'
+        '409':
+          $ref: '#/components/responses/KonflikPembelian'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/AksesDitolak'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyak'
+      security:
+      - atkOAuth:
+        - atk:kelola
+  /v1/pembelian/{nomor}/pembatalan:
+    parameters:
+    - $ref: '#/components/parameters/NomorPembelian'
+    post:
+      tags:
+      - Pembelian
+      operationId: batalkanPembelian
+      summary: Membatalkan pesanan pembelian
+      description: Hanya petugas gudang. Pesanan harus berstatus draf atau dipesan; pesanan yang sudah menerima barang tidak
+        dapat dibatalkan.
+      responses:
+        '200':
+          description: Pesanan dibatalkan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PesananPembelianTunggal'
+        '404':
+          $ref: '#/components/responses/TidakDitemukan'
+        '409':
+          $ref: '#/components/responses/KonflikPembelian'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/AksesDitolak'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyak'
+      security:
+      - atkOAuth:
+        - atk:kelola
+  /v1/pembelian/{nomor}/penerimaan:
+    parameters:
+    - $ref: '#/components/parameters/NomorPembelian'
+    post:
+      tags:
+      - Pembelian
+      operationId: terimaBarang
+      summary: Mencatat penerimaan barang dari supplier
+      description: Hanya petugas gudang. Pesanan harus berstatus dipesan atau diterima_sebagian. Jumlah per barang tidak boleh
+        melebihi sisa pesanan; penerimaan sebagian diperbolehkan. Stok bertambah (alasan barang_masuk), buku transaksi, status
+        pesanan, outbox, dan audit dicatat dalam satu transaksi. Status menjadi selesai bila semua barang telah diterima penuh.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PenerimaanBaru'
+      responses:
+        '201':
+          description: Penerimaan dicatat dan stok bertambah
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PenerimaanTunggal'
+          headers:
+            Location:
+              description: Alamat penerimaan, mis. /api/v1/penerimaan/TRM-0001
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/TidakDitemukan'
+        '409':
+          $ref: '#/components/responses/KonflikPembelian'
+        '422':
+          $ref: '#/components/responses/ValidasiGagal'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/AksesDitolak'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyak'
+      security:
+      - atkOAuth:
+        - atk:kelola
+  /v1/pembelian/{nomor}/retur:
+    parameters:
+    - $ref: '#/components/parameters/NomorPembelian'
+    post:
+      tags:
+      - Pembelian
+      operationId: returKeSupplier
+      summary: Mengembalikan barang ke supplier (retur)
+      description: Hanya petugas gudang. Pesanan harus sudah menerima barang. Jumlah per barang tidak boleh melebihi jumlah
+        diterima dikurangi yang sudah diretur, dan stok harus mencukupi (bila tidak, 409 dan tidak ada yang berubah). Stok berkurang
+        (alasan retur_supplier) dan tercatat di buku transaksi dan audit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReturBaru'
+      responses:
+        '201':
+          description: Retur dicatat dan stok berkurang
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReturSupplierTunggal'
+          headers:
+            Location:
+              description: Alamat retur, mis. /api/v1/retur/RTR-0001
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/TidakDitemukan'
+        '409':
+          $ref: '#/components/responses/KonflikPembelian'
+        '422':
+          $ref: '#/components/responses/ValidasiGagal'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/AksesDitolak'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyak'
+      security:
+      - atkOAuth:
+        - atk:kelola
+  /v1/penerimaan:
+    get:
+      tags:
+      - Pembelian
+      operationId: daftarPenerimaan
+      summary: Menampilkan daftar penerimaan barang
+      description: Terbaru dahulu, paling banyak 200 baris. Dapat difilter menurut nomor pesanan.
+      parameters:
+      - $ref: '#/components/parameters/PesananQuery'
+      responses:
+        '200':
+          description: Daftar penerimaan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DaftarPenerimaan'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/AksesDitolak'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyak'
+      security:
+      - atkOAuth:
+        - atk:laporan
+  /v1/penerimaan/{nomor}:
+    parameters:
+    - $ref: '#/components/parameters/NomorPenerimaan'
+    get:
+      tags:
+      - Pembelian
+      operationId: detailPenerimaan
+      summary: Menampilkan detail penerimaan barang
+      description: Memuat nomor pesanan, nomor surat jalan, penerima, dan barang yang diterima.
+      responses:
+        '200':
+          description: Detail penerimaan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PenerimaanTunggal'
+        '404':
+          $ref: '#/components/responses/TidakDitemukan'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/AksesDitolak'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyak'
+      security:
+      - atkOAuth:
+        - atk:laporan
+  /v1/retur:
+    get:
+      tags:
+      - Pembelian
+      operationId: daftarRetur
+      summary: Menampilkan daftar retur ke supplier
+      description: Terbaru dahulu, paling banyak 200 baris. Dapat difilter menurut nomor pesanan.
+      parameters:
+      - $ref: '#/components/parameters/PesananQuery'
+      responses:
+        '200':
+          description: Daftar retur
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DaftarReturSupplier'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/AksesDitolak'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyak'
+      security:
+      - atkOAuth:
+        - atk:laporan
+  /v1/retur/{nomor}:
+    parameters:
+    - $ref: '#/components/parameters/NomorRetur'
+    get:
+      tags:
+      - Pembelian
+      operationId: detailRetur
+      summary: Menampilkan detail retur ke supplier
+      description: Memuat nomor pesanan, alasan retur, pembuat, dan barang yang diretur.
+      responses:
+        '200':
+          description: Detail retur
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReturSupplierTunggal'
+        '404':
+          $ref: '#/components/responses/TidakDitemukan'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/AksesDitolak'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyak'
+      security:
+      - atkOAuth:
+        - atk:laporan
 components:
   parameters:
     Kode:
@@ -1204,6 +1571,62 @@ components:
       description: Hanya barang yang stoknya menipis atau habis
       schema:
         type: boolean
+    NomorPembelian:
+      name: nomor
+      in: path
+      required: true
+      description: Nomor pesanan pembelian
+      schema:
+        type: string
+        pattern: ^PO-[0-9]{4,}$
+        example: PO-0001
+    NomorPenerimaan:
+      name: nomor
+      in: path
+      required: true
+      description: Nomor penerimaan barang
+      schema:
+        type: string
+        pattern: ^TRM-[0-9]{4,}$
+        example: TRM-0001
+    NomorRetur:
+      name: nomor
+      in: path
+      required: true
+      description: Nomor retur ke supplier
+      schema:
+        type: string
+        pattern: ^RTR-[0-9]{4,}$
+        example: RTR-0001
+    StatusPembelian:
+      name: status
+      in: query
+      required: false
+      description: Filter status pesanan pembelian
+      schema:
+        type: string
+        enum:
+        - draf
+        - dipesan
+        - diterima_sebagian
+        - selesai
+        - dibatalkan
+    SupplierIdQuery:
+      name: supplier_id
+      in: query
+      required: false
+      description: Filter menurut id supplier
+      schema:
+        type: integer
+        example: 1
+    PesananQuery:
+      name: pesanan
+      in: query
+      required: false
+      description: Filter menurut nomor pesanan pembelian
+      schema:
+        type: string
+        example: PO-0001
   responses:
     TidakDitemukan:
       description: Sumber daya tidak ditemukan
@@ -1330,6 +1753,30 @@ components:
             status: 409
             detail: Data kategori ini masih dipakai pada barang sehingga tidak dapat dihapus.
             instance: /api/v1/kategori/1
+    KonflikPembelian:
+      description: Status pesanan tidak mengizinkan operasi ini, atau stok tidak cukup untuk retur
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            statusTidakSesuai:
+              summary: Status pesanan tidak sesuai
+              value:
+                type: https://inventori-atk.test/problem/konflik-pembelian
+                title: Status dokumen tidak mengizinkan operasi ini
+                status: 409
+                detail: Pesanan PO-0001 berstatus draf; penerimaan hanya untuk pesanan dipesan atau diterima_sebagian.
+                instance: /api/v1/pembelian/PO-0001/penerimaan
+            stokTidakCukup:
+              summary: Stok tidak cukup untuk retur
+              value:
+                type: https://inventori-atk.test/problem/stok-tidak-cukup
+                title: Stok tidak cukup
+                status: 409
+                detail: 'Stok tidak cukup untuk: ATK-001 (tersedia 1, diminta 3).'
+                instance: /api/v1/pembelian/PO-0001/retur
+                stok_tersedia: 1
   schemas:
     Barang:
       type: object
@@ -2326,6 +2773,335 @@ components:
                 type:
                 - object
                 - 'null'
+    ItemPesananBaru:
+      type: object
+      required:
+      - kode_barang
+      - jumlah
+      properties:
+        kode_barang:
+          type: string
+          pattern: ^[A-Z]{3}-[0-9]{3}$
+          example: ATK-001
+        jumlah:
+          type: integer
+          minimum: 1
+          example: 10
+        harga_satuan:
+          type: integer
+          minimum: 0
+          default: 0
+          description: Harga per satuan dalam rupiah (tanpa desimal)
+          example: 2500
+    ItemJumlah:
+      type: object
+      required:
+      - kode_barang
+      - jumlah
+      properties:
+        kode_barang:
+          type: string
+          example: ATK-001
+        jumlah:
+          type: integer
+          minimum: 1
+          example: 6
+    PesananPembelianBaru:
+      type: object
+      required:
+      - supplier_id
+      - items
+      properties:
+        supplier_id:
+          type: integer
+          description: Id supplier aktif (lihat GET /v1/supplier-aktif)
+          example: 1
+        catatan:
+          type:
+          - string
+          - 'null'
+          maxLength: 255
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: Tanpa barang ganda
+          items:
+            $ref: '#/components/schemas/ItemPesananBaru'
+    PenerimaanBaru:
+      type: object
+      required:
+      - items
+      properties:
+        no_surat_jalan:
+          type:
+          - string
+          - 'null'
+          maxLength: 60
+        catatan:
+          type:
+          - string
+          - 'null'
+          maxLength: 255
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/ItemJumlah'
+    ReturBaru:
+      type: object
+      required:
+      - alasan
+      - items
+      properties:
+        alasan:
+          type: string
+          maxLength: 255
+          example: Barang rusak
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/ItemJumlah'
+    ItemPesananTampil:
+      type: object
+      required:
+      - kode_barang
+      - nama
+      - satuan
+      - jumlah_dipesan
+      - jumlah_diterima
+      - jumlah_diretur
+      - harga_satuan
+      - subtotal
+      properties:
+        kode_barang:
+          type: string
+          example: ATK-001
+        nama:
+          type: string
+          example: Pulpen
+        satuan:
+          type: string
+          example: pcs
+        jumlah_dipesan:
+          type: integer
+        jumlah_diterima:
+          type: integer
+        jumlah_diretur:
+          type: integer
+        harga_satuan:
+          type: integer
+        subtotal:
+          type: integer
+    PesananPembelian:
+      type: object
+      required:
+      - nomor
+      - status
+      - dibuat_oleh
+      - dibuat_pada
+      properties:
+        nomor:
+          type: string
+          example: PO-0001
+        status:
+          type: string
+          enum:
+          - draf
+          - dipesan
+          - diterima_sebagian
+          - selesai
+          - dibatalkan
+          example: draf
+        supplier:
+          type:
+          - object
+          - 'null'
+          properties:
+            id:
+              type: integer
+            kode:
+              type: string
+            nama:
+              type: string
+        catatan:
+          type:
+          - string
+          - 'null'
+        dibuat_oleh:
+          type: string
+        dibuat_pada:
+          type: string
+          format: date-time
+        dipesan_oleh:
+          type:
+          - string
+          - 'null'
+        dipesan_pada:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        dibatalkan_oleh:
+          type:
+          - string
+          - 'null'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemPesananTampil'
+        total:
+          type: integer
+          description: Total nilai pesanan dalam rupiah
+    PesananPembelianTunggal:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          $ref: '#/components/schemas/PesananPembelian'
+    DaftarPesananPembelian:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PesananPembelian'
+    ItemDokumen:
+      type: object
+      required:
+      - kode_barang
+      - jumlah
+      properties:
+        kode_barang:
+          type: string
+          example: ATK-001
+        nama:
+          type: string
+        satuan:
+          type: string
+        jumlah:
+          type: integer
+    Penerimaan:
+      type: object
+      required:
+      - nomor
+      - diterima_oleh
+      - diterima_pada
+      properties:
+        nomor:
+          type: string
+          example: TRM-0001
+        pesanan:
+          type:
+          - string
+          - 'null'
+          example: PO-0001
+        no_surat_jalan:
+          type:
+          - string
+          - 'null'
+        catatan:
+          type:
+          - string
+          - 'null'
+        diterima_oleh:
+          type: string
+        diterima_pada:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemDokumen'
+    PenerimaanTunggal:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          $ref: '#/components/schemas/Penerimaan'
+    DaftarPenerimaan:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Penerimaan'
+    ReturSupplier:
+      type: object
+      required:
+      - nomor
+      - alasan
+      - dibuat_oleh
+      - dibuat_pada
+      properties:
+        nomor:
+          type: string
+          example: RTR-0001
+        pesanan:
+          type:
+          - string
+          - 'null'
+          example: PO-0001
+        alasan:
+          type: string
+        dibuat_oleh:
+          type: string
+        dibuat_pada:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemDokumen'
+    ReturSupplierTunggal:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          $ref: '#/components/schemas/ReturSupplier'
+    DaftarReturSupplier:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReturSupplier'
+    SupplierAktif:
+      type: object
+      required:
+      - id
+      - kode
+      - nama
+      properties:
+        id:
+          type: integer
+        kode:
+          type: string
+          example: SUP-001
+        nama:
+          type: string
+          example: CV Maju Jaya
+    DaftarSupplierAktif:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupplierAktif'
   securitySchemes:
     atkOAuth:
       type: oauth2

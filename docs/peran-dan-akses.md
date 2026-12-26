@@ -92,3 +92,14 @@ Diatur di `inventori-atk/.env`:
 | `ATK_PERSETUJUAN_PERMINTAAN=otomatis` | Permintaan langsung berstatus disetujui saat diajukan (disetujui oleh "sistem"); gudang tetap menyerahkan barang |
 
 Setelah mengubah `.env`: `cd inventori-atk && ./vendor/bin/sail artisan config:clear`.
+
+## Fase 2: pembelian, penerimaan, dan retur
+
+Tidak ada scope baru. Route baru memakai scope yang sudah ada.
+
+| Fitur / endpoint | Scope | Peran |
+|---|---|---|
+| Buat, pesan, batalkan pesanan; terima barang; retur ke supplier | `atk:kelola` | Petugas Gudang |
+| Lihat pembelian, penerimaan, retur; `GET /v1/supplier-aktif` | `atk:laporan` | Petugas Gudang, Kepala Purchasing, Admin Purchasing, Auditor, Super Admin |
+
+Tombol tindakan di UI hanya tampil untuk pemilik `atk:kelola`; API tetap menolak dengan 403 bila scope tidak dimiliki.

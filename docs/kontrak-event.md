@@ -73,3 +73,17 @@ oleh versi handler baru; versi lama akan menolaknya ke DLQ.
 - **Idempoten.** Consumer mencatat `message_id` di tabel `log_notifikasi` (unik); pesan duplikat dilewati.
 - **Urutan.** Relay mengirim urut `id` dan berhenti di pesan pertama yang gagal.
 - **Pesan tidak valid** (JSON rusak, field wajib hilang, tanpa `message_id`) ditolak tanpa requeue dan masuk DLQ.
+
+## Fase 2: pembelian, penerimaan, dan retur
+
+Event berikut diterbitkan lewat outbox yang sama (exchange `atk.events`, topic, durable) dan mengikuti aturan yang sama: `message_id` unik, `delivery_mode` persistent, perubahan bersifat aditif. Belum ada queue pelanggan untuk `pembelian.*` dan `retur.*`.
+
+| Event | Routing key | Penerbit | Pelanggan | Isi pokok |
+|---|---|---|---|---|
+| PembelianDipesan | `pembelian.dipesan` | Inventori | belum ada | `nomor`, `status`, `supplier{kode,nama}`, `items[kode_barang,jumlah_dipesan,jumlah_diterima,jumlah_diretur,harga_satuan]`, `dipesan_oleh`, `terjadi_pada` |
+| PembelianDibatalkan | `pembelian.dibatalkan` | Inventori | belum ada | field umum + `dibatalkan_oleh` (hanya untuk pesanan yang sudah dipesan) |
+| BarangDiterima | `pembelian.diterima` | Inventori | belum ada | field umum + `penerimaan`, `no_surat_jalan`, `diterima[kode_barang,jumlah]`, `diterima_oleh` |
+| ReturSupplierDibuat | `retur.dibuat` | Inventori | belum ada | field umum + `retur`, `alasan`, `diretur[kode_barang,jumlah]`, `dibuat_oleh` |
+| StokDisesuaikan | `stok.barang_masuk`, `stok.retur_supplier` | Inventori | Notifikasi (`notifikasi.stok`, binding `stok.*`) | seperti event stok sebelumnya; alasan baru `retur_supplier` |
+
+Field umum: `nomor` (nomor pesanan), `status`, `supplier`, `items`, `terjadi_pada` (ISO 8601).
